@@ -7,6 +7,8 @@ import { assignVoices, toggleVoice, genderOf, lineKey } from './cast.js';
 import { h, notice, go, pref, setPref, back, head, act, choice, inviteButton, VoiceWatch, duration } from './ecrans.js';
 import { rehearsalView } from './repetition.js';
 import { canRecord, startRecording } from './enregistreur.js';
+import { characterEditor } from './characters.js';
+import { distributionEditor } from './distribution.js';
 
 const root = document.getElementById('app');
 let leave = null, drawing = 0;
@@ -67,55 +69,105 @@ function pageAdd() {
 
   let fileName = 'Pièce sans titre';
 
-  const create = async () => {
-    status.className = '';
-    status.textContent = 'Analyse du texte…';
+  // Zone de validation des personnages
+  const review = h('div', {});
 
-    try {
-      const raw = text.value;
+  // Invalidation de l'analyse si le texte est modifié
+  text.addEventListener('input', () => {
 
-      if (!raw.trim()) {
-        throw new Error('Le texte est vide.');
-      }
+    if (review.childElementCount) {
 
-      const p = parsePlay(raw);
-      const n = p.items.filter(
-        i => i.type === 'replique'
-      ).length;
+      review.replaceChildren();
 
-      if (!n) {
-        throw new Error('Aucune réplique reconnue.');
-      }
-
-      const made = await api.create({
-        title: p.title || fileName,
-        text: raw,
-        options: { voices: {} }
-      });
-
-      go(`/piece/${made.id}`);
-
-    } catch (e) {
-      status.className = 'alerte';
-      status.textContent = e.message;
+      status.textContent =
+        'Texte modifié. Vérifiez à nouveau les personnages.';
     }
+  });
+
+  // Ouverture du composant de gestion des personnages
+  const create = () => {
+
+    const raw = text.value;
+
+    if (!raw.trim()) {
+      throw new Error('Le texte est vide.');
+    }
+
+    // Éviter de créer plusieurs fois le composant
+    if (review.childElementCount) {
+      return review.querySelector('h2').focus();
+    }
+
+    const editor = characterEditor(
+
+      raw,
+
+      // Options initiales
+      {
+        voices: {}
+      },
+
+      // Libellé du bouton
+      'Créer la pièce',
+
+      // Sauvegarde après validation
+      async (options, parsed) => {
+
+        if (text.value !== raw) {
+          throw new Error('Le texte a changé.');
+        }
+
+        const made = await api.create({
+          title: parsed.title || fileName,
+          text: raw,
+          options
+        });
+
+        go(`/piece/${made.id}`);
+      }
+    );
+
+    // Affichage du composant
+    review.replaceChildren(editor);
+
+    status.textContent = '';
+
+    editor.querySelector('h2').focus();
   };
 
-  const preview = h('div', {},
-    h('h2', {}, 'Vérifier le texte'),
-    h('p', { class: 'doux' },
-      'Corrigez les éventuelles erreurs avant de créer la pièce.'
-    ),
-    text,
-    h('div', { class: 'rangee' },
-      h('button', {
+const preview = h(
+  'div',
+  {},
+
+  h('h2', {}, 'Vérifier le texte'),
+
+  h(
+    'p',
+    { class: 'doux' },
+    'Corrigez les éventuelles erreurs avant de créer la pièce.'
+  ),
+
+  text,
+
+  h(
+    'div',
+    { class: 'rangee' },
+
+    h(
+      'button',
+      {
         class: 'principal',
         onclick: act(create)
-      }, 'Créer la pièce')
+      },
+      'Vérifier les personnages'
     )
-  );
+  ),
 
-  preview.hidden = true;
+  // Emplacement du composant
+  review
+);
+
+preview.hidden = true;
 
   const input = h('input', {
     type: 'file',
@@ -142,7 +194,8 @@ function pageAdd() {
         }
 
         fileName = f.name.replace(/\.[^.]+$/, '');
-        text.value = raw;
+        text.value = raw;// Réinitialiser la distribution lors d'un nouvel import
+        review.replaceChildren();
 
         const parsed = parsePlay(raw);
         const count = parsed.items.filter(
@@ -229,6 +282,15 @@ async function pagePlay(id) {
   leave = () => watch?.close();
   const start = choice('depart', 'Point de départ', [...(last && from ? [[String(last), 'Là où la répétition s’est arrêtée']] : []), ['0', 'Début de la pièce'], ...scenes.filter(s => s.n).map(s => [String(s.n), s.label])], String(from), v => { from = +v; if (watch) watch.from = from; });
   return [head(play.title, back('#/pieces', 'Pièces'), inviteButton()),
+    // Accès à la distribution des rôles
+    h(
+      'a',
+    {
+      class: 'bouton large',
+      href: `#/distribution/${id}`
+    },
+      'Distribution'
+    ),
     h('h2', {}, 'Qui joues-tu ?'),
     h('p', { class: 'doux' }, 'Toucher un nom pour choisir son rôle. Toucher « Homme » ou « Femme » pour changer une voix.'),
     cards, start,
@@ -250,24 +312,146 @@ async function pagePlay(id) {
         }) }, 'Supprimer la pièce'),
         h('button', { class: 'discret danger', onclick: () => { setCode(''); go('/'); render(); } }, 'Quitter la troupe sur cet appareil')))];
 }
+/**
+ * ============================================================
+ * GESTION DE LA DISTRIBUTION
+ * ============================================================
+ *
+ * Permet de gérer les comédiens et leurs personnages.
+ */
 
+async function pageDistribution(id) {
+
+  // Chargement de la pièce et de son analyse
+  const { play, parsed } = await open(id);
+
+
+  /**
+   * Création de l'éditeur de distribution
+   */
+
+  const editor = distributionEditor(
+
+    parsed,
+
+    play.options,
+
+    // Sauvegarde de la distribution
+    async draft => {
+
+      // Récupération de la dernière version de la pièce
+      // pour préserver les autres modifications
+      const latest = await api.play(id);
+
+      await api.update(id, {
+
+        ...latest,
+
+        options: {
+
+          // Conservation des options existantes
+          ...latest.options,
+
+          // Mise à jour des comédiens
+          actors: draft.actors,
+
+          // Mise à jour des attributions
+          assignments: draft.assignments
+        }
+      });
+
+      // Notification de confirmation
+      notice('Distribution enregistrée.');
+
+      // Retour à la fiche de la pièce
+      go(`/piece/${id}`);
+    }
+  );
+
+
+  /**
+   * Construction de la page
+   */
+
+  return [
+
+    head(
+      'Distribution',
+      back(`#/piece/${id}`, 'Retour à la pièce')
+    ),
+
+    h(
+      'p',
+      { class: 'doux' },
+      play.title
+    ),
+
+    editor
+  ];
+}
 /* ---------- Correction des personnages ---------- */
+/**
+ * Gestion des personnages d'une pièce existante.
+ */
+
 async function pageCast(id) {
-  const { play, parsed } = await open(id), o = play.options;
-  const save = async () => { await api.update(id, play); render(); };
-  return [head('Corriger les personnages', back(`#/piece/${id}`)),
-    h('p', { class: 'doux' }, 'À utiliser si un nom est mal reconnu ou apparaît deux fois.'),
-    h('ul', { class: 'liste' }, parsed.characters.map(c => h('li', { class: 'perso' },
-      h('div', {}, h('strong', {}, c.name), h('div', { class: 'doux' }, plural(c.count, 'réplique'))),
-      h('select', { 'aria-label': `Corriger ${c.name}`, onchange: e => {
-        const v = e.target.value;
-        if (v === '!') o.ignore.push(c.id); else if (v) o.merge[c.id] = v;
-        save().catch(x => notice(x.message));
-      } }, h('option', { value: '' }, 'Nom correct'), h('option', { value: '!' }, 'Pas un personnage'),
-        parsed.characters.filter(k => k.id !== c.id).map(k => h('option', { value: k.id }, `C’est ${k.name}`)))))),
-    (o.ignore.length || Object.keys(o.merge).length) ? h('button', { class: 'discret', onclick: act(async () => { o.ignore = []; o.merge = {}; await save(); }) }, 'Annuler les corrections') : null,
-    parsed.silent.length ? h('p', { class: 'doux' }, `Dans la liste, mais sans réplique : ${parsed.silent.join(', ')}.`) : null,
-    h('h2', {}, 'En-tête ignoré'), h('p', { class: 'doux' }, parsed.header.join(' · ').slice(0, 600) || 'Aucun.')];
+
+  // Chargement de la pièce et de sa configuration
+  const { play, parsed } = await open(id);
+
+  // Réutilisation du composant de gestion
+  const editor = characterEditor(
+
+    play.text,
+
+    play.options,
+
+    'Enregistrer pour la troupe',
+
+    async options => {
+
+      // Sauvegarder les modifications
+      await api.update(id, {
+        ...play,
+        options
+      });
+
+      // Retour à la fiche de la pièce
+      go(`/piece/${id}`);
+    }
+  );
+
+  return [
+
+    head(
+      'Corriger les personnages',
+      back(`#/piece/${id}`)
+    ),
+
+    editor,
+
+    // Personnages présents dans la distribution
+    // mais sans réplique détectée
+    parsed.silent.length
+
+      ? h(
+          'p',
+          { class: 'doux' },
+          'Personnages sans réplique avant modification · ' +
+          parsed.silent.join(', ')
+        )
+
+      : null,
+
+    // Informations sur l'en-tête
+    h('h2', {}, 'En-tête ignoré'),
+
+    h(
+      'p',
+      { class: 'doux' },
+      parsed.header.join(' · ').slice(0, 600) || 'Aucun.'
+    )
+  ];
 }
 
 /* ---------- Répétition ---------- */
@@ -275,8 +459,20 @@ async function pageRehearse(id, start, auto) {
   const { play, parsed, role, nameOf } = await open(id);
   if (!role) { go(`/piece/${id}`); return []; }
   if (auto) history.replaceState(null, '', `#/repeter/${id}/${start}`); // un rechargement ne relance pas la lecture
-  const r = await rehearsalView({ id, parsed, role, roleName: nameOf(role), voices: assignVoices(parsed.characters, play.options.voices), start, auto: !!auto });
-  leave = () => r.close();
+const r = await rehearsalView({
+  id,
+  parsed,
+  role,
+  roleName: nameOf(role),
+  voices: assignVoices(
+    parsed.characters,
+    play.options.voices
+  ),
+  actors: play.options.actors ?? [],
+  assignments: play.options.assignments ?? {},
+  start,
+  auto: !!auto
+});  leave = () => r.close();
   return r.view;
 }
 
@@ -331,7 +527,21 @@ async function pageRecord(id, who) {
 }
 
 /* ---------- Navigation ---------- */
-const routes = { '': pageStart, pieces: pageList, ajouter: pageAdd, piece: pagePlay, personnages: pageCast, repeter: pageRehearse, enregistrer: pageRecord };
+const routes = {  '': pageStart,
+
+  pieces: pageList,
+
+  ajouter: pageAdd,
+
+  piece: pagePlay,
+
+  personnages: pageCast,
+
+  distribution: pageDistribution,
+
+  repeter: pageRehearse,
+
+  enregistrer: pageRecord};
 async function render() {
   const invite = /^#code=(.+)$/.exec(location.hash);
   if (invite) { setCode(decodeURIComponent(invite[1])); history.replaceState(null, '', location.pathname + '#/'); }

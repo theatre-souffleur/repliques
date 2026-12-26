@@ -1,6 +1,7 @@
 // Service partagé par Netlify et le serveur local. Le stockage est fourni par l'appelant.
 import { createHash, timingSafeEqual, randomUUID } from 'node:crypto';
 import { requestVoices } from './voix.js';
+import { palette } from '../public/js/actors.js';
 
 const MAX_TEXT = 1_500_000, MAX_LINE = 5000, MAX_EDITS = 5000, MAX_AUDIO = 4_000_000, MAX_PLAYS = 60;
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -50,9 +51,10 @@ export async function handle(req, { store, code, enqueue }) {
   if (path.length === 2) {
     if (m === 'GET') return json(decode(play.data));
     if (m === 'PUT') {
-      const body = await readPlay(req);
+      const previous = decode(play.data).options || {};
+      const body = await readPlay(req, previous);
       if (body.error) return body.error;
-      body.options.edits = decode(play.data).options?.edits || {}; // les corrections passent par /texte
+      body.options.edits = previous.edits || {}; // Les corrections passent par /texte.
       return json(await save(store, id, body));
     }
     if (m === 'DELETE') {
@@ -107,14 +109,77 @@ export async function handle(req, { store, code, enqueue }) {
   return fail(405, 'Action impossible.');
 }
 
-async function readPlay(req) {
+async function readPlay(req, previous = {}) {
   const raw = await readLimited(req, MAX_TEXT);
   if (!raw) return { error: fail(413, 'Texte trop long.') };
-  let b;
-  try { b = decode(raw); } catch { return { error: fail(400, 'Demande illisible.') }; }
-  if (typeof b?.title !== 'string' || !b.title.trim() || typeof b.text !== 'string' || !b.text.trim()) return { error: fail(400, 'Il manque le titre ou le texte.') };
-  const o = b.options && typeof b.options === 'object' ? b.options : {};
-  return { title: b.title.trim().slice(0, 150), text: b.text, options: { ignore: o.ignore || [], merge: o.merge || {}, voices: o.voices || {} } };
+
+  let body;
+  try {
+    body = decode(raw);
+  } catch {
+    return { error: fail(400, 'Demande illisible.') };
+  }
+
+  if (typeof body?.title !== 'string' || !body.title.trim() ||
+      typeof body.text !== 'string' || !body.text.trim()) {
+    return { error: fail(400, 'Il manque le titre ou le texte.') };
+  }
+
+  const options = body.options && typeof body.options === 'object' ? body.options : {};
+  const names = Object.fromEntries(
+    Object.entries(options.names || {})
+      .filter(([id, name]) => /^[a-z0-9-]+$/.test(id) && typeof name === 'string' && name.trim())
+      .map(([id, name]) => [id, name.trim().slice(0, 80)])
+  );
+
+  // Les anciens clients peuvent omettre la distribution.
+  const distribution = validateDistribution(
+    options.actors ?? previous.actors ?? [],
+    options.assignments ?? previous.assignments ?? {}
+  );
+  if (distribution.error) return distribution;
+
+  return {
+    title: body.title.trim().slice(0, 150),
+    text: body.text,
+    options: {
+      names,
+      ignore: options.ignore || [],
+      merge: options.merge || {},
+      voices: options.voices || {},
+      ...distribution
+    }
+  };
+}
+
+function validateDistribution(source, roles) {
+  if (!Array.isArray(source) || typeof roles !== 'object' || Array.isArray(roles)) {
+    return { error: fail(400, 'Distribution invalide.') };
+  }
+
+  const actors = [];
+  const ids = new Set();
+  for (const actor of source) {
+    const { id, name, color } = actor ?? {};
+    if (
+      typeof id !== 'string' || !ID.test(id) || ids.has(id) ||
+      typeof name !== 'string' || !name.trim() || name.trim().length > 80 ||
+      !Number.isInteger(color) || !palette[color]
+    ) {
+      return { error: fail(400, 'Comédien invalide ou identifiant en double.') };
+    }
+    ids.add(id);
+    actors.push({ id, name: name.trim(), color });
+  }
+
+  const assignments = {};
+  for (const [role, id] of Object.entries(roles)) {
+    if (!/^[a-z0-9-]+$/.test(role) || !ids.has(id)) {
+      return { error: fail(400, 'Attribution de rôle invalide.') };
+    }
+    assignments[role] = id;
+  }
+  return { actors, assignments };
 }
 
 async function save(store, id, body) {

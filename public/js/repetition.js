@@ -8,6 +8,7 @@ import { Player } from './voices.js';
 import { h, notice, pref, setPref, back, act, VoiceWatch, whyMissing } from './ecrans.js';
 import { lineKey } from './cast.js';
 import { canRecord, startRecording } from './enregistreur.js';
+import { actorBadge } from './distribution.js';
 
 const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = d; return s; };
 const CRAYON = '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>';
@@ -20,7 +21,39 @@ function tokens(text) {
 }
 const FIRST = 5; // répliques à préparer avant de commencer
 
-export async function rehearsalView({ id, parsed, role, roleName, voices, start, auto }) {
+export async function rehearsalView({
+  id,
+  parsed,
+  role,
+  roleName,
+  voices,
+  actors = [],
+  assignments = {},
+  start,
+  auto
+}) {
+
+  // Index des comédiens pour un accès rapide.
+  const actorsById = new Map(
+    actors.map(actor => [actor.id, actor])
+  );
+
+  // Récupère les comédiens associés à une réplique.
+  function badgesForItem(item) {
+    if (item.type !== 'replique') return [];
+
+    const actorIds = new Set(
+      (item.speakers ?? [])
+        .map(characterId => assignments[characterId])
+        .filter(Boolean)
+    );
+
+    return [...actorIds]
+      .map(actorId => actorsById.get(actorId))
+      .filter(Boolean)
+      .map(actor => actorBadge(actor));
+  }
+
   const items = parsed.items, blankMs = +pref('blanc', '3') * 1000;
   const player = new Player({ playId: id, audio: await api.audioList(id), voices });
   const listener = new Listener({ mode: pref('ecoute', 'auto'), device: pref('micro', ''), onNotice: m => notice(m, 9000) });
@@ -32,14 +65,39 @@ export async function rehearsalView({ id, parsed, role, roleName, voices, start,
   const ownKey = i => 'voix/' + lineKey(i);
   /** Contenu d'une ligne : nom, marques, texte (mots séparés pour mes répliques). */
   function fill(i, btn) {
-    const mine = isMine(i, role), dit = h('span', { class: 'dit' });
-    if (mine) dit.append(...tokens(i.text).map(k => k.space ? k.t : Object.assign(h('span', { class: 'mot' }, k.t), { k })));
-    else dit.append(i.text);
-    const marks = [i.original ? h('span', { class: 'marque' }, 'modifié') : null,
-      i.type === 'replique' && player.audio.has(ownKey(i)) ? h('span', { class: 'marque' }, 'voix enregistrée') : null].filter(Boolean);
+    const mine = isMine(i, role);
+    const dit = h('span', { class: 'dit' });
+
+    // Garder les mots séparés pour le suivi de la reconnaissance vocale.
+    if (mine) {
+      dit.append(...tokens(i.text).map(k =>
+        k.space ? k.t : Object.assign(h('span', { class: 'mot' }, k.t), { k })
+      ));
+    } else {
+      dit.append(i.text);
+    }
+
+    const marks = [
+      i.original ? h('span', { class: 'marque' }, 'modifié') : null,
+      i.type === 'replique' && player.audio.has(ownKey(i))
+        ? h('span', { class: 'marque' }, 'voix enregistrée')
+        : null
+    ].filter(Boolean);
+
     btn.classList.toggle('moi', mine);
-    btn.replaceChildren(...[i.name ? h('span', { class: 'nom' }, i.name + (i.note ? ` (${i.note})` : ''), ...marks) : null, dit, ...(i.name ? [] : marks)].filter(Boolean));
+    if (!i.name) {
+      btn.replaceChildren(dit, ...marks);
+      return;
+    }
+
+    const header = h('span', { class: 'nom' },
+      i.name + (i.note ? ` (${i.note})` : ''),
+      ...badgesForItem(i).flatMap(badge => [' ', badge]),
+      ...marks
+    );
+    btn.replaceChildren(header, dit);
   }
+
   const running = () => begun && !['pause', 'fin', 'manque', 'arret'].includes(engine.status);
   const lignes = items.map(i => {
     const btn = h('button', { class: `item ${i.type}`, onclick: () => { if (running()) engine.start(i.n); else { select(i.n); watch.from = i.n; prepare(); } } });
