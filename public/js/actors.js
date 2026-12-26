@@ -338,3 +338,101 @@ export function actorStats(draft, parsed) {
     };
   });
 }
+
+// ============================================================
+// Distribution temporaire d'une session de répétition
+// ============================================================
+
+export function createRehearsalCast(draft, items) {
+
+  // Remplacements temporaires
+  const lines = new Map();
+  const scenes = new Map();
+  const play = new Map();
+
+  // Association entre les répliques et les scènes
+  const sceneOf = new Map();
+
+  let scene = null;
+
+  for (const item of items) {
+    if (item.type === 'acte') {
+      scene = null;
+    }
+
+    if (item.type === 'scene') {
+      scene = item.n;
+    }
+
+    if (item.type === 'replique') {
+      sceneOf.set(item.n, scene);
+    }
+  }
+
+  // Vérifie si une réplique appartient à une scène
+  function hasScene(n) {
+    return sceneOf.get(n) != null;
+  }
+
+  // Détermine le comédien effectif
+  function resolve(role, n) {
+    return lines.get(role + ':' + n)
+      ?? scenes.get(role + ':' + sceneOf.get(n))
+      ?? play.get(role)
+      ?? draft.assignments[role]
+      ?? null;
+  }
+
+  // Affecte ou retire un remplacement temporaire
+  function set(role, n, scope, id) {
+
+    if (
+      !sceneOf.has(n) ||
+      !items[n].speakers.includes(role)
+    ) {
+      throw new Error(
+        'Réplique ou personnage invalide.'
+      );
+    }
+
+    if (
+      id !== null &&
+      !actorsForRole(draft, role).includes(id)
+    ) {
+      throw new Error(
+        'Interprète non attribué à ce rôle.'
+      );
+    }
+
+    let target;
+    let key;
+
+    if (scope === 'line') {
+      target = lines;
+      key = role + ':' + n;
+
+    } else if (scope === 'scene' && hasScene(n)) {
+      target = scenes;
+      key = role + ':' + sceneOf.get(n);
+
+    } else if (scope === 'play') {
+      target = play;
+      key = role;
+
+    } else {
+      throw new Error('Portée indisponible.');
+    }
+
+    if (id === null) {
+      target.delete(key);
+    } else {
+      target.set(key, id);
+    }
+  }
+
+  return {
+    resolve,
+    set,
+    hasScene
+  };
+}
