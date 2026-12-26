@@ -294,15 +294,9 @@ const word =
 export function actorStats(draft, parsed) {
 
   return draft.actors.map(actor => {
-
-    // Recherche des personnages attribués
-    const roles = parsed.characters.filter(
-
-      character =>
-        draft.assignments[character.id] === actor.id
-
+    const roles = parsed.characters.filter(c =>
+      actorsForRole(draft, c.id).includes(actor.id)
     );
-
     let replies = 0;
     let words = 0;
 
