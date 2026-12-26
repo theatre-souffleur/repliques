@@ -6,7 +6,8 @@ import {
   addActor,
   updateActor,
   removeActor,
-  assignRole,
+  assignActors,
+  actorsForRole,
   actorStats
 } from './actors.js';
 
@@ -152,12 +153,9 @@ export function distributionEditor(
     const total = parsed.characters.length;
 
     // Nombre de personnages attribués
-    const assigned = stats.reduce(
-
-      (sum, actor) => sum + actor.roles.length,
-
-      0
-    );
+    const assigned = parsed.characters.filter(
+      role => actorsForRole(draft, role.id).length > 0
+    ).length;
 
     // Mise à jour du résumé
     summary.textContent =
@@ -190,7 +188,7 @@ export function distributionEditor(
                 color: Number(event.target.value)
               });
 
-              drawActors();
+              draw();
             }
           },
 
@@ -328,86 +326,86 @@ export function distributionEditor(
    */
 
   function draw() {
-
-    // Actualisation des comédiens
     drawActors();
 
     roles.replaceChildren(
-
       ...parsed.characters.map(role => {
+        const selected = actorsForRole(draft, role.id);
+        const container = h('div', { class: 'actor-selection' });
 
-        /**
-         * Liste des interprètes disponibles
-         */
+        // Badges sélectionnables
+        const badges = h('div', { class: 'actor-selection-badges' });
 
-        const select = h(
+        for (const actor of draft.actors) {
+          const active = selected.includes(actor.id);
+          const primary = selected[0] === actor.id;
 
-          'select',
+          const button = h('button', {
+            type: 'button',
+            class: 'actor-choice' + (active ? ' selected' : ''),
+            'aria-pressed': String(active),
+            'aria-label': label(actor) + ' pour ' + role.name,
+            onclick: () => {
+              const next = active
+                ? selected.filter(id => id !== actor.id)
+                : [...selected, actor.id];
 
-          {
-            'aria-label':
-              `Interprète de ${role.name}`,
-
-            onchange: event => {
-
-              // Attribution ou retrait du personnage
-              assignRole(
-                draft,
-                role.id,
-                event.target.value || null
-              );
-
-              // Recalcul des statistiques
-              drawActors();
+              assignActors(draft, role.id, next);
+              draw();
             }
           },
+            actorBadge(actor, label(actor)),
+            primary ? ' ★' : active ? ' ✓' : ''
+          );
 
-          // Option sans attribution
-          h(
-            'option',
-            { value: '' },
-            'Non attribué'
-          ),
+          badges.append(button);
+        }
 
-          // Liste des comédiens
-          draft.actors.map(actor =>
+        container.append(badges);
 
-            h(
-              'option',
-              { value: actor.id },
-              label(actor)
-            )
-          )
-        );
+        if (!draft.actors.length) {
+          container.append(
+            h('p', { class: 'doux' }, 'Ajoute un comédien pour commencer.')
+          );
+        }
 
+        if (!selected.length && draft.actors.length) {
+          container.append(h('p', { class: 'doux' }, 'Non attribué'));
+        }
 
-        // Restauration de l'attribution existante
-        select.value =
-          draft.assignments[role.id] || '';
+        // Choix de l'interprète principal
+        if (selected.length > 1) {
+          const primarySelect = h('select', {
+            class: 'actor-primary',
+            'aria-label': 'Interprète principal de ' + role.name,
+            onchange: e => {
+              const primaryId = e.target.value;
+              const next = [
+                primaryId,
+                ...selected.filter(id => id !== primaryId)
+              ];
 
+              assignActors(draft, role.id, next);
+              draw();
+            }
+          },
+            selected.map(id => {
+              const actor = draft.actors.find(a => a.id === id);
+              return h('option', { value: id }, label(actor));
+            })
+          );
 
-        /**
-         * Construction de la ligne du personnage
-         */
+          primarySelect.value = selected[0];
+          container.append(h('label', {}, 'Interprète principal', primarySelect));
+        }
 
-        return h(
-
-          'li',
-
-          { class: 'perso' },
-
-          h(
-            'strong',
-            {},
-            `${role.name} · ${role.count}`
-          ),
-
-          select
+        return h('li', { class: 'perso multi-actor' },
+          h('strong', {}, role.name + ' · ' + role.count + ' répliques'),
+          container
         );
       })
     );
   }
-
 
   /**
    * ==========================================================

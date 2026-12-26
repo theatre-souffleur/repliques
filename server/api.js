@@ -135,7 +135,8 @@ async function readPlay(req, previous = {}) {
   // Les anciens clients peuvent omettre la distribution.
   const distribution = validateDistribution(
     options.actors ?? previous.actors ?? [],
-    options.assignments ?? previous.assignments ?? {}
+    options.assignments ?? previous.assignments ?? {},
+    options.alternates === undefined ? previous.alternates ?? {} : options.alternates
   );
   if (distribution.error) return distribution;
 
@@ -152,7 +153,7 @@ async function readPlay(req, previous = {}) {
   };
 }
 
-function validateDistribution(source, roles) {
+function validateDistribution(source, roles, extra) {
   if (!Array.isArray(source) || typeof roles !== 'object' || Array.isArray(roles)) {
     return { error: fail(400, 'Distribution invalide.') };
   }
@@ -179,7 +180,31 @@ function validateDistribution(source, roles) {
     }
     assignments[role] = id;
   }
-  return { actors, assignments };
+
+  // Interprètes supplémentaires par personnage
+  const alternates = {};
+  if (!extra || typeof extra !== 'object' || Array.isArray(extra)) {
+    return { error: fail(400, 'Distribution complémentaire invalide.') };
+  }
+
+  for (const [role, list] of Object.entries(extra)) {
+    if (!Object.hasOwn(assignments, role) || !Array.isArray(list)) {
+      return { error: fail(400, 'Rôle ou liste invalide.') };
+    }
+
+    // Empêcher les doublons, interprète principal inclus.
+    const seen = new Set([assignments[role]]);
+    for (const id of list) {
+      if (!ids.has(id) || seen.has(id)) {
+        return { error: fail(400, 'Interprète inconnu ou en double.') };
+      }
+      seen.add(id);
+    }
+
+    if (list.length) alternates[role] = list;
+  }
+
+  return { actors, assignments, alternates };
 }
 
 async function save(store, id, body) {
