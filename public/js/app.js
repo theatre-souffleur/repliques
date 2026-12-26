@@ -356,7 +356,8 @@ async function pageDistribution(id) {
           actors: draft.actors,
 
           // Mise à jour des attributions
-          assignments: draft.assignments
+          assignments: draft.assignments,
+          alternates: draft.alternates
         }
       });
 
@@ -470,6 +471,7 @@ const r = await rehearsalView({
   ),
   actors: play.options.actors ?? [],
   assignments: play.options.assignments ?? {},
+  alternates: play.options.alternates ?? {},
   start,
   auto: !!auto
 });  leave = () => r.close();

@@ -612,3 +612,435 @@ dialog h2 { margin-top: 0; }
     min-height: 2.8rem;
   }
 }
+
+/* ============================================================
+   DISTRIBUTION MULTIPLE — Sélection des comédiens
+   ============================================================ */
+
+.distribution .liste > .perso.multi-actor {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.8rem;
+
+  padding: 1rem;
+
+  background: var(--plan);
+  border: 1px solid var(--trait);
+  border-radius: 1rem;
+}
+
+.distribution .perso.multi-actor > strong {
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+/* Personnage attribué */
+
+.distribution .liste > .multi-actor:has(.actor-choice.selected) {
+  border-left: 3px solid #78c9a7;
+}
+
+/* Personnage sans interprète */
+
+.distribution .liste > .multi-actor:not(:has(.actor-choice.selected)) {
+  border-left: 3px solid var(--or);
+}
+
+/* ============================================================
+   Sélection des interprètes
+   ============================================================ */
+
+.actor-selection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.actor-selection-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.actor-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: 0.3rem 0.55rem;
+
+  background: transparent;
+  border: 1px dashed var(--trait);
+  border-radius: 999px;
+
+  color: var(--doux);
+
+  cursor: pointer;
+  touch-action: manipulation;
+
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+/* Interprète non sélectionné */
+
+.actor-choice:not(.selected) .actor-badge {
+  opacity: 0.65;
+  filter: saturate(0.55);
+}
+
+/* Interprète sélectionné */
+
+.actor-choice.selected {
+  background: rgba(232, 176, 75, 0.08);
+  border: 1px solid var(--or);
+  color: var(--or);
+}
+
+.actor-choice.selected .actor-badge {
+  opacity: 1;
+  filter: none;
+}
+
+@media (hover: hover) {
+
+  .actor-choice:hover {
+    background: var(--plan2);
+    border-color: var(--or);
+  }
+
+  .actor-choice:hover .actor-badge {
+    opacity: 1;
+    filter: none;
+  }
+}
+
+/* ============================================================
+   Choix de l'interprète principal
+   ============================================================ */
+
+.actor-selection label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+
+  margin: 0;
+  padding-top: 0.7rem;
+
+  border-top: 1px solid var(--trait);
+
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--doux);
+}
+
+.actor-selection .actor-primary {
+  width: 100%;
+  min-height: 2.8rem;
+
+  padding: 0.5rem 0.8rem;
+
+  background: var(--plan2);
+  color: var(--texte);
+
+  border: 1px solid var(--trait);
+  border-radius: 0.7rem;
+
+  font-size: 0.9rem;
+}
+
+.actor-selection p.doux {
+  margin: 0;
+  font-size: 0.8rem;
+  font-style: italic;
+}
+
+/* ============================================================
+   RÉPÉTITION — Badges des comédiens
+   ============================================================ */
+
+.actor-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+
+  padding: 0 0.8rem 0.65rem 1.15rem;
+}
+
+.actor-badges:empty {
+  display: none;
+}
+
+.actor-badges .actor-badge {
+  padding: 0.3rem 0.75rem;
+
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+
+  border-radius: 999px;
+}
+
+/* Badge interactif */
+
+.actor-switchable {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+
+  min-height: 2.75rem;
+  max-width: 100%;
+  padding: 0.2rem 0.5rem 0.2rem 0.2rem;
+
+  background: transparent;
+  color: var(--doux);
+
+  border: 1px solid transparent;
+  border-radius: 999px;
+
+  font-size: 0.85rem;
+
+  cursor: pointer;
+  touch-action: manipulation;
+
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+@media (hover: hover) {
+
+  .actor-switchable:hover {
+    background: var(--plan2);
+    border-color: var(--trait);
+    color: var(--texte);
+  }
+}
+
+/* Remplacement temporaire actif */
+
+.actor-badge.actor-overridden {
+  outline: 2px dashed #78c9a7;
+  outline-offset: 3px;
+}
+
+/* Masquer les badges pendant une correction */
+
+.ligne:has(.editeur, .enregistreur) .actor-badges {
+  display: none;
+}
+
+/* ============================================================
+   MODALE — Changement de comédien
+   ============================================================ */
+
+dialog.actor-picker {
+  box-sizing: border-box;
+
+  width: min(92vw, 26rem);
+  max-width: 100%;
+  max-height: 90dvh;
+
+  margin: auto;
+  padding: 1.5rem;
+
+  overflow-y: auto;
+
+  background: var(--plan);
+  color: var(--texte);
+
+  border: 1px solid var(--trait);
+  border-radius: 1.3rem;
+
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+}
+
+dialog.actor-picker[open] {
+  animation: actor-picker-open 0.18s ease-out;
+}
+
+dialog.actor-picker::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(5px);
+}
+
+.actor-picker h2 {
+  margin: 0 0 0.4rem;
+
+  font-size: 1.3rem;
+  font-weight: 650;
+  line-height: 1.3;
+
+  color: var(--texte);
+}
+
+.actor-picker h2 + .doux {
+  display: inline-block;
+
+  margin: 0 0 0.8rem;
+  padding: 0.3rem 0.7rem;
+
+  background: var(--plan2);
+  color: var(--or);
+
+  border-radius: 999px;
+
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.actor-picker label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+
+  margin: 1rem 0;
+
+  color: var(--doux);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.actor-picker select {
+  width: 100%;
+  min-height: 3rem;
+
+  padding: 0.7rem 0.8rem;
+
+  background: var(--plan2);
+  color: var(--texte);
+
+  border: 1px solid var(--trait);
+  border-radius: 0.8rem;
+
+  font-size: 1rem;
+}
+
+.actor-picker select:focus-visible {
+  outline: 2px solid var(--or);
+  outline-offset: 2px;
+}
+
+/* Information sur le caractère temporaire */
+
+.actor-picker label + p.doux {
+  margin: 1rem 0;
+  padding: 0.8rem;
+
+  background: rgba(120, 201, 167, 0.08);
+  color: #a7e4c9;
+
+  border: 1px solid rgba(120, 201, 167, 0.2);
+  border-radius: 0.8rem;
+
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+/* Boutons de la modale */
+
+.actor-picker .rangee {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+
+  margin: 1.2rem 0 0.5rem;
+}
+
+.actor-picker .rangee button {
+  min-height: 3rem;
+  padding: 0.6rem;
+  border-radius: 0.8rem;
+}
+
+.actor-picker > button.discret {
+  width: 100%;
+  min-height: 2.8rem;
+
+  font-size: 0.85rem;
+  color: var(--doux);
+}
+
+.actor-picker > button.discret:hover {
+  color: var(--texte);
+}
+
+/* ============================================================
+   Animation
+   ============================================================ */
+
+@keyframes actor-picker-open {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  dialog.actor-picker[open] {
+    animation: none;
+  }
+
+  .actor-choice,
+  .actor-switchable {
+    transition: none;
+  }
+}
+
+/* ============================================================
+   Mobile
+   ============================================================ */
+
+@media (max-width: 520px) {
+
+  .distribution .liste > .perso.multi-actor {
+    padding: 0.85rem;
+  }
+
+  .actor-selection-badges {
+    gap: 0.4rem;
+  }
+
+  .actor-choice {
+    min-height: 44px;
+    padding: 0.3rem 0.45rem;
+  }
+
+  .actor-switchable {
+    min-height: 44px;
+  }
+
+  .actor-badges {
+    padding-left: 1rem;
+  }
+
+  dialog.actor-picker {
+    width: calc(100vw - 1.5rem);
+    padding: 1.1rem;
+    border-radius: 1.2rem;
+  }
+
+  .actor-picker .rangee {
+    grid-template-columns: 1fr;
+  }
+
+  .actor-picker select {
+    font-size: 16px;
+  }
+}
