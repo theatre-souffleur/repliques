@@ -8,6 +8,11 @@ import { Player } from './voices.js';
 import { h, notice, pref, setPref, back, act, VoiceWatch, whyMissing } from './ecrans.js';
 import { lineKey } from './cast.js';
 import { canRecord, startRecording } from './enregistreur.js';
+import {
+  createDistribution,
+  createRehearsalCast,
+  actorsForRole
+} from './actors.js';
 import { actorBadge } from './distribution.js';
 
 const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = d; return s; };
@@ -29,6 +34,7 @@ export async function rehearsalView({
   voices,
   actors = [],
   assignments = {},
+  alternates = {},
   start,
   auto
 }) {
@@ -38,20 +44,67 @@ export async function rehearsalView({
     actors.map(actor => [actor.id, actor])
   );
 
-  // Récupère les comédiens associés à une réplique.
+  // Distribution officielle de la pièce
+  const distribution = createDistribution({
+    actors,
+    assignments,
+    alternates
+  });
+
+  // Distribution temporaire de la répétition
+  const rehearsalCast = createRehearsalCast(
+    distribution,
+    parsed.items
+  );
+
   function badgesForItem(item) {
     if (item.type !== 'replique') return [];
 
-    const actorIds = new Set(
-      (item.speakers ?? [])
-        .map(characterId => assignments[characterId])
-        .filter(Boolean)
-    );
+    const badges = [];
+    const displayed = new Set();
 
-    return [...actorIds]
-      .map(actorId => actorsById.get(actorId))
-      .filter(Boolean)
-      .map(actor => actorBadge(actor));
+    for (const roleId of item.speakers ?? []) {
+      const actorId = rehearsalCast.resolve(
+        roleId,
+        item.n
+      );
+
+      if (!actorId || displayed.has(actorId)) {
+        continue;
+      }
+
+      const actor = actorsById.get(actorId);
+
+      if (!actor) continue;
+
+      const availableActors = actorsForRole(
+        distribution,
+        roleId
+      );
+
+      const badge = actorBadge(actor);
+
+      // Informations pour les futures interactions
+      badge.dataset.roleId = roleId;
+      badge.dataset.actorId = actorId;
+      badge.dataset.lineNumber = String(item.n);
+
+      // Plusieurs interprètes disponibles
+      if (availableActors.length > 1) {
+        badge.classList.add('actor-switchable');
+        badge.title = 'Plusieurs interprètes disponibles';
+      }
+
+      // Remplacement temporaire actif
+      if (actorId !== assignments[roleId]) {
+        badge.classList.add('actor-overridden');
+      }
+
+      displayed.add(actorId);
+      badges.push(badge);
+    }
+
+    return badges;
   }
 
   const items = parsed.items, blankMs = +pref('blanc', '3') * 1000;
