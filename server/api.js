@@ -114,7 +114,36 @@ async function readPlay(req) {
   try { b = decode(raw); } catch { return { error: fail(400, 'Demande illisible.') }; }
   if (typeof b?.title !== 'string' || !b.title.trim() || typeof b.text !== 'string' || !b.text.trim()) return { error: fail(400, 'Il manque le titre ou le texte.') };
   const o = b.options && typeof b.options === 'object' ? b.options : {};
-  return { title: b.title.trim().slice(0, 150), text: b.text, options: { ignore: o.ignore || [], merge: o.merge || {}, voices: o.voices || {} } };
+  // Validation et nettoyage des noms personnalisés
+const names = Object.fromEntries(
+  Object.entries(o.names || {})
+
+    // Vérification des identifiants et des noms
+    .filter(([id, name]) =>
+      /^[a-z0-9-]+$/.test(id) &&
+      typeof name === 'string' &&
+      name.trim()
+    )
+
+    // Limitation de la longueur des noms
+    .map(([id, name]) => [
+      id,
+      name.trim().slice(0, 80)
+    ])
+);
+
+// Construction des données à enregistrer
+return {
+  title: b.title.trim().slice(0, 150),
+  text: b.text,
+
+  options: {
+    names,
+    ignore: o.ignore || [],
+    merge: o.merge || {},
+    voices: o.voices || {}
+  }
+};
 }
 
 async function save(store, id, body) {
