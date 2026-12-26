@@ -356,7 +356,8 @@ async function pageDistribution(id) {
           actors: draft.actors,
 
           // Mise à jour des attributions
-          assignments: draft.assignments
+          assignments: draft.assignments,
+          alternates: draft.alternates
         }
       });
 
