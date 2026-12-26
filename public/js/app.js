@@ -459,8 +459,20 @@ async function pageRehearse(id, start, auto) {
   const { play, parsed, role, nameOf } = await open(id);
   if (!role) { go(`/piece/${id}`); return []; }
   if (auto) history.replaceState(null, '', `#/repeter/${id}/${start}`); // un rechargement ne relance pas la lecture
-  const r = await rehearsalView({ id, parsed, role, roleName: nameOf(role), voices: assignVoices(parsed.characters, play.options.voices), start, auto: !!auto });
-  leave = () => r.close();
+const r = await rehearsalView({
+  id,
+  parsed,
+  role,
+  roleName: nameOf(role),
+  voices: assignVoices(
+    parsed.characters,
+    play.options.voices
+  ),
+  actors: play.options.actors ?? [],
+  assignments: play.options.assignments ?? {},
+  start,
+  auto: !!auto
+});  leave = () => r.close();
   return r.view;
 }
 
