@@ -8,6 +8,7 @@ import { h, notice, go, pref, setPref, back, head, act, choice, inviteButton, Vo
 import { rehearsalView } from './repetition.js';
 import { canRecord, startRecording } from './enregistreur.js';
 import { characterEditor } from './characters.js';
+import { distributionEditor } from './distribution.js';
 
 const root = document.getElementById('app');
 let leave = null, drawing = 0;
@@ -281,6 +282,15 @@ async function pagePlay(id) {
   leave = () => watch?.close();
   const start = choice('depart', 'Point de départ', [...(last && from ? [[String(last), 'Là où la répétition s’est arrêtée']] : []), ['0', 'Début de la pièce'], ...scenes.filter(s => s.n).map(s => [String(s.n), s.label])], String(from), v => { from = +v; if (watch) watch.from = from; });
   return [head(play.title, back('#/pieces', 'Pièces'), inviteButton()),
+    // Accès à la distribution des rôles
+    h(
+      'a',
+    {
+      class: 'bouton large',
+      href: `#/distribution/${id}`
+    },
+      'Distribution'
+    ),
     h('h2', {}, 'Qui joues-tu ?'),
     h('p', { class: 'doux' }, 'Toucher un nom pour choisir son rôle. Toucher « Homme » ou « Femme » pour changer une voix.'),
     cards, start,
@@ -302,7 +312,83 @@ async function pagePlay(id) {
         }) }, 'Supprimer la pièce'),
         h('button', { class: 'discret danger', onclick: () => { setCode(''); go('/'); render(); } }, 'Quitter la troupe sur cet appareil')))];
 }
+/**
+ * ============================================================
+ * GESTION DE LA DISTRIBUTION
+ * ============================================================
+ *
+ * Permet de gérer les comédiens et leurs personnages.
+ */
 
+async function pageDistribution(id) {
+
+  // Chargement de la pièce et de son analyse
+  const { play, parsed } = await open(id);
+
+
+  /**
+   * Création de l'éditeur de distribution
+   */
+
+  const editor = distributionEditor(
+
+    parsed,
+
+    play.options,
+
+    // Sauvegarde de la distribution
+    async draft => {
+
+      // Récupération de la dernière version de la pièce
+      // pour préserver les autres modifications
+      const latest = await api.play(id);
+
+      await api.update(id, {
+
+        ...latest,
+
+        options: {
+
+          // Conservation des options existantes
+          ...latest.options,
+
+          // Mise à jour des comédiens
+          actors: draft.actors,
+
+          // Mise à jour des attributions
+          assignments: draft.assignments
+        }
+      });
+
+      // Notification de confirmation
+      notice('Distribution enregistrée.');
+
+      // Retour à la fiche de la pièce
+      go(`/piece/${id}`);
+    }
+  );
+
+
+  /**
+   * Construction de la page
+   */
+
+  return [
+
+    head(
+      'Distribution',
+      back(`#/piece/${id}`, 'Retour à la pièce')
+    ),
+
+    h(
+      'p',
+      { class: 'doux' },
+      play.title
+    ),
+
+    editor
+  ];
+}
 /* ---------- Correction des personnages ---------- */
 /**
  * Gestion des personnages d'une pièce existante.
@@ -429,7 +515,21 @@ async function pageRecord(id, who) {
 }
 
 /* ---------- Navigation ---------- */
-const routes = { '': pageStart, pieces: pageList, ajouter: pageAdd, piece: pagePlay, personnages: pageCast, repeter: pageRehearse, enregistrer: pageRecord };
+const routes = {  '': pageStart,
+
+  pieces: pageList,
+
+  ajouter: pageAdd,
+
+  piece: pagePlay,
+
+  personnages: pageCast,
+
+  distribution: pageDistribution,
+
+  repeter: pageRehearse,
+
+  enregistrer: pageRecord};
 async function render() {
   const invite = /^#code=(.+)$/.exec(location.hash);
   if (invite) { setCode(decodeURIComponent(invite[1])); history.replaceState(null, '', location.pathname + '#/'); }
