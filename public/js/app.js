@@ -57,27 +57,140 @@ function listPlays(plays) {
 }
 
 function pageAdd() {
-  const status = h('p', { role: 'status' }), text = h('textarea', { id: 'texte', placeholder: 'PIERRE- Bonjour…' });
-  const create = async (raw, fallback) => {
-    status.className = ''; status.textContent = 'Lecture du texte…';
+  const status = h('p', { role: 'status' });
+
+  const text = h('textarea', {
+    id: 'texte',
+    rows: 20,
+    placeholder: 'PIERRE- Bonjour…'
+  });
+
+  let fileName = 'Pièce sans titre';
+
+  const create = async () => {
+    status.className = '';
+    status.textContent = 'Analyse du texte…';
+
     try {
-      const p = parsePlay(raw), n = p.items.filter(i => i.type === 'replique').length;
-      if (!n) throw new Error('Aucune réplique reconnue. Le texte doit indiquer le nom du personnage avant chaque réplique.');
-      const made = await api.create({ title: p.title || fallback, text: raw, options: { voices: {} } });
+      const raw = text.value;
+
+      if (!raw.trim()) {
+        throw new Error('Le texte est vide.');
+      }
+
+      const p = parsePlay(raw);
+      const n = p.items.filter(
+        i => i.type === 'replique'
+      ).length;
+
+      if (!n) {
+        throw new Error('Aucune réplique reconnue.');
+      }
+
+      const made = await api.create({
+        title: p.title || fileName,
+        text: raw,
+        options: { voices: {} }
+      });
+
       go(`/piece/${made.id}`);
-    } catch (e) { status.className = 'alerte'; status.textContent = e.message; }
+
+    } catch (e) {
+      status.className = 'alerte';
+      status.textContent = e.message;
+    }
   };
-  return [head('Ajouter une pièce', back('#/pieces', 'Pièces'), inviteButton()),
-    h('label', { class: 'depot' }, h('strong', {}, 'Choisir le fichier de la pièce'), h('span', { class: 'doux' }, 'Format .docx ou .txt'),
-      h('input', { type: 'file', accept: '.txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document', onchange: async e => {
-        const f = e.target.files[0];
-        if (!f) return;
-        try { await create(await readPlayFile(f), f.name.replace(/\.[^.]+$/, '')); } catch (err) { status.className = 'alerte'; status.textContent = err.message; }
-        e.target.value = '';
-      } })), status,
-    h('details', {}, h('summary', {}, 'Coller le texte à la place'), h('label', { for: 'texte' }, 'Texte de la pièce'), text,
-      h('div', { class: 'rangee' }, h('button', { onclick: act(() => create(text.value, 'Pièce sans titre')) }, 'Utiliser ce texte'))),
-    h('p', { class: 'doux' }, 'La pièce est enregistrée dans l’espace en ligne de la troupe : une seule personne l’ajoute, tout le monde en profite.')];
+
+  const preview = h('div', {},
+    h('h2', {}, 'Vérifier le texte'),
+    h('p', { class: 'doux' },
+      'Corrigez les éventuelles erreurs avant de créer la pièce.'
+    ),
+    text,
+    h('div', { class: 'rangee' },
+      h('button', {
+        class: 'principal',
+        onclick: act(create)
+      }, 'Créer la pièce')
+    )
+  );
+
+  preview.hidden = true;
+
+  const input = h('input', {
+    type: 'file',
+    accept: '.txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+
+    onchange: async e => {
+      const f = e.target.files[0];
+      if (!f) return;
+
+      input.disabled = true;
+      status.className = '';
+      status.textContent = 'Lecture du fichier…';
+
+      try {
+        const raw = await readPlayFile(f, (page, total) => {
+          status.textContent =
+            `Extraction du texte : page ${page} / ${total}`;
+        });
+
+        if (!raw.trim()) {
+          throw new Error(
+            'Aucun texte détecté. Ce PDF nécessite probablement un traitement OCR.'
+          );
+        }
+
+        fileName = f.name.replace(/\.[^.]+$/, '');
+        text.value = raw;
+
+        const parsed = parsePlay(raw);
+        const count = parsed.items.filter(
+          i => i.type === 'replique'
+        ).length;
+
+        status.textContent =
+          `${parsed.characters.length} personnages et ${count} répliques détectés.`;
+
+        preview.hidden = false;
+
+      } catch (err) {
+        status.className = 'alerte';
+        status.textContent = err.message;
+
+      } finally {
+        input.disabled = false;
+        input.value = '';
+      }
+    }
+  });
+
+  return [
+    head('Ajouter une pièce', back('#/pieces', 'Pièces'), inviteButton()),
+
+    h('label', { class: 'depot' },
+      h('strong', {}, 'Choisir le fichier de la pièce'),
+      h('span', { class: 'doux' },
+        'Formats .docx, .txt ou .pdf'
+      ),
+      input
+    ),
+
+    status,
+
+    h('button', {
+      onclick: () => {
+        preview.hidden = false;
+        text.focus();
+      }
+    }, 'Coller un texte manuellement'),
+
+    preview,
+
+    h('p', { class: 'doux' },
+      'La pièce sera partagée avec la troupe après validation.'
+    )
+  ];
 }
 
 /* ---------- La pièce ---------- */
