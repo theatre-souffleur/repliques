@@ -1,4 +1,6 @@
 // Lecture minimale d'un .docx : archive zip + word/document.xml.
+import { readPdfFile } from './pdf.js';
+
 const decodeXml = s => s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
   .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -34,10 +36,29 @@ export async function docxToText(buffer) {
   throw new Error('Aucun texte trouvé dans ce document Word.');
 }
 
-export async function readPlayFile(file) {
+export async function readPlayFile(file, onProgress = () => {}) {
+  // Lecture des fichiers PDF
+  if (/\.pdf$/i.test(file.name)) {
+    return readPdfFile(file, onProgress);
+  }
+
   const buffer = await file.arrayBuffer();
-  if (/\.docx$/i.test(file.name)) return docxToText(buffer);
-  if (/\.doc$/i.test(file.name)) throw new Error('L’ancien format .doc n’est pas lisible. Enregistrer le fichier en .docx ou .txt.');
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
-  catch { return new TextDecoder('windows-1252').decode(buffer); }
+
+  // Lecture des fichiers Word
+  if (/\.docx$/i.test(file.name)) {
+    return docxToText(buffer);
+  }
+
+  if (/\.doc$/i.test(file.name)) {
+    throw new Error(
+      'L’ancien format .doc n’est pas lisible. Enregistrer en .docx, .pdf ou .txt.'
+    );
+  }
+
+  // Lecture des fichiers texte
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    return new TextDecoder('windows-1252').decode(buffer);
+  }
 }
