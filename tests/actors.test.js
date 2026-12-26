@@ -10,7 +10,9 @@ import {
   removeActor,
   assignRole,
   actorStats,
-  palette
+  palette,
+  assignActors,
+  actorsForRole
 } from '../public/js/actors.js';
 
 
@@ -243,4 +245,99 @@ test('Les répliques collectives comptent pour chaque interprète actif', () => 
     [3, 4],
     [0, 0]
   ]);
+});
+
+// ============================================================
+// Gestion de plusieurs comédiens par personnage
+// ============================================================
+
+function troupe() {
+  const draft = createDistribution();
+
+  const ids = ['Jo', 'Lou', 'Sam'].map(
+    name => addActor(draft, name).id
+  );
+
+  return { draft, ids };
+}
+
+test('Trois interprètes, sans doublon et dans le bon ordre', () => {
+  const { draft, ids } = troupe();
+
+  assignActors(draft, 'homme-1', [...ids, ids[0]]);
+
+  assert.equal(draft.assignments['homme-1'], ids[0]);
+
+  assert.deepEqual(
+    draft.alternates['homme-1'],
+    ids.slice(1)
+  );
+
+  assert.deepEqual(
+    actorsForRole(draft, 'homme-1'),
+    ids
+  );
+});
+
+test('Supprimer le principal promeut le suivant', () => {
+  const { draft, ids } = troupe();
+
+  assignActors(draft, 'homme-1', ids);
+
+  removeActor(draft, ids[0]);
+
+  assert.equal(
+    draft.assignments['homme-1'],
+    ids[1]
+  );
+
+  assert.deepEqual(
+    draft.alternates['homme-1'],
+    [ids[2]]
+  );
+});
+
+test('Une liste vide libère le rôle', () => {
+  const { draft, ids } = troupe();
+
+  assignActors(draft, 'pierre', ids);
+  assignActors(draft, 'pierre', []);
+
+  assert.equal(draft.assignments.pierre, undefined);
+  assert.equal(draft.alternates.pierre, undefined);
+});
+
+test('Une attribution invalide conserve la distribution', () => {
+  const { draft, ids } = troupe();
+
+  assignActors(draft, 'pierre', ids);
+
+  const before = structuredClone(draft);
+
+  assert.throws(() =>
+    assignActors(draft, 'pierre', [ids[1], 'inconnu'])
+  );
+
+  assert.deepEqual(draft, before);
+});
+
+test('Une ancienne pièce fonctionne sans alternates', () => {
+  const draft = createDistribution({
+    actors: [
+      { id: 'a', name: 'Jo', color: 0 }
+    ],
+    assignments: {
+      luce: 'a'
+    }
+  });
+
+  assert.deepEqual(
+    actorsForRole(draft, 'luce'),
+    ['a']
+  );
+
+  assert.deepEqual(
+    actorsForRole(draft, 'pierre'),
+    []
+  );
 });
