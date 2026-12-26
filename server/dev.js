@@ -13,7 +13,16 @@ const port = +process.env.PORT || 8114;
 const store = fileStore(join(root, '.data'));
 const code = process.env.TROUPE_CODE || 'repetition';
 const csp = /Content-Security-Policy = "([^"]+)"/.exec(await readFile(join(root, 'netlify.toml'), 'utf8'))[1];
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json',
+  '.wasm': 'application/wasm',
+  '.gz': 'application/gzip'
+};
 
 // En local, la génération tourne dans ce même programme, si le modèle est présent.
 let ready;
