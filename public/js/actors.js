@@ -48,17 +48,10 @@ export const palette = [
  */
 
 export function createDistribution(options = {}) {
-
   return {
-
-    // Liste des comédiens
     actors: structuredClone(options.actors ?? []),
-
-    // Association personnage → comédien
-    assignments: {
-      ...options.assignments
-    }
-
+    assignments: { ...options.assignments },
+    alternates: structuredClone(options.alternates ?? {})
   };
 }
 
@@ -188,24 +181,21 @@ export function updateActor(draft, id, changes) {
  */
 
 export function removeActor(draft, id) {
-
-  // Vérification de l'existence du comédien
   getActor(draft, id);
 
-  // Suppression du comédien
-  draft.actors = draft.actors.filter(
-    actor => actor.id !== id
-  );
+  for (const role of Object.keys(draft.assignments)) {
+    const ids = actorsForRole(draft, role);
 
-  // Libération des rôles associés
-  for (const [role, owner] of Object.entries(
-    draft.assignments
-  )) {
-
-    if (owner === id) {
-      delete draft.assignments[role];
+    if (ids.includes(id)) {
+      assignActors(
+        draft,
+        role,
+        ids.filter(x => x !== id)
+      );
     }
   }
+
+  draft.actors = draft.actors.filter(a => a.id !== id);
 }
 
 
@@ -220,33 +210,58 @@ export function removeActor(draft, id) {
  */
 
 export function assignRole(draft, roleId, actorId) {
-
-  // Validation du format de l'identifiant du personnage
   if (
     typeof roleId !== 'string' ||
     !/^[a-z0-9-]+$/.test(roleId)
   ) {
-
-    throw new Error(
-      'Identifiant de personnage invalide.'
-    );
+    throw new Error('Identifiant de personnage invalide.');
   }
 
-  // Suppression d'une attribution
+  if (actorId !== null) {
+    getActor(draft, actorId);
+  }
+
+  delete draft.alternates[roleId];
+
   if (actorId === null) {
-
     delete draft.assignments[roleId];
-
     return;
   }
 
-  // Vérification de l'existence du comédien
-  getActor(draft, actorId);
-
-  // Attribution du rôle
   draft.assignments[roleId] = actorId;
 }
 
+// Retourne tous les interprètes d'un personnage.
+export function actorsForRole(draft, roleId) {
+  const primary = draft.assignments[roleId];
+  const others = draft.alternates?.[roleId] ?? [];
+
+  return [...new Set([primary, ...others])].filter(id =>
+    draft.actors.some(actor => actor.id === id)
+  );
+}
+
+// Attribue plusieurs interprètes à un personnage.
+// Le premier devient l'interprète par défaut.
+export function assignActors(draft, roleId, ids) {
+  if (!Array.isArray(ids)) {
+    throw new Error('Liste attendue.');
+  }
+
+  const unique = [...new Set(ids)];
+
+  for (const id of unique) {
+    getActor(draft, id);
+  }
+
+  const [primary = null, ...others] = unique;
+
+  assignRole(draft, roleId, primary);
+
+  if (others.length) {
+    draft.alternates[roleId] = others;
+  }
+}
 
 /**
  * ============================================================
