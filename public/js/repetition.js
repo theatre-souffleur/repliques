@@ -61,50 +61,234 @@ export async function rehearsalView({
     if (item.type !== 'replique') return [];
 
     const badges = [];
-    const displayed = new Set();
 
     for (const roleId of item.speakers ?? []) {
-      const actorId = rehearsalCast.resolve(
-        roleId,
-        item.n
-      );
 
-      if (!actorId || displayed.has(actorId)) {
-        continue;
-      }
-
+      const actorId = rehearsalCast.resolve(roleId, item.n);
       const actor = actorsById.get(actorId);
 
       if (!actor) continue;
 
-      const availableActors = actorsForRole(
-        distribution,
-        roleId
+      const available = actorsForRole(distribution, roleId);
+
+      const character = parsed.characters.find(
+        c => c.id === roleId
       );
+
+      const roleLabel = character?.name ?? roleId;
 
       const badge = actorBadge(actor);
 
-      // Informations pour les futures interactions
-      badge.dataset.roleId = roleId;
-      badge.dataset.actorId = actorId;
-      badge.dataset.lineNumber = String(item.n);
-
-      // Plusieurs interprètes disponibles
-      if (availableActors.length > 1) {
-        badge.classList.add('actor-switchable');
-        badge.title = 'Plusieurs interprètes disponibles';
+      // Distinguer les rôles dans les répliques partagées
+      if (item.speakers.length > 1) {
+        badge.textContent = roleLabel + ' · ' + actor.name;
       }
 
-      // Remplacement temporaire actif
+      // Remplacement temporaire
       if (actorId !== assignments[roleId]) {
         badge.classList.add('actor-overridden');
+        badge.append(' ↻');
       }
 
-      displayed.add(actorId);
-      badges.push(badge);
+      // Un seul interprète disponible
+      if (available.length < 2) {
+        badges.push(badge);
+        continue;
+      }
+
+      // Badge interactif
+      const button = h('button', {
+        type: 'button',
+        class: 'actor-switchable',
+        title: 'Changer de comédien',
+        'aria-label': 'Changer l’interprète de ' + roleLabel,
+
+        onclick: event => {
+          event.preventDefault();
+          event.stopPropagation();
+
+          openActorPicker(item, roleId);
+        }
+      }, badge, ' ▾');
+
+      badges.push(button);
     }
 
     return badges;
+  }
+
+  function openActorPicker(item, roleId) {
+
+    // Mettre la répétition en pause
+    hold();
+
+    const available = actorsForRole(distribution, roleId);
+
+    const currentId = rehearsalCast.resolve(
+      roleId,
+      item.n
+    );
+
+    const character = parsed.characters.find(
+      c => c.id === roleId
+    );
+
+    const roleName = character?.name ?? roleId;
+
+    const dialog = h('dialog', {
+      class: 'actor-picker',
+      'aria-label': 'Changer de comédien'
+    });
+
+    // Sélection du comédien
+    const actorSelect = h('select', {
+      'aria-label': 'Comédien'
+    },
+      available.map(id => {
+        const actor = actorsById.get(id);
+
+        const suffix = id === assignments[roleId]
+          ? ' — Principal'
+          : '';
+
+        return h('option', {
+          value: id
+        }, actor.name + suffix);
+      })
+    );
+
+    actorSelect.value = currentId;
+
+    // Périmètre du remplacement
+    const scopeSelect = h('select', {
+      'aria-label': 'Périmètre du remplacement'
+    },
+      h('option', {
+        value: 'line'
+      }, 'Cette réplique uniquement'),
+
+      rehearsalCast.hasScene(item.n)
+        ? h('option', {
+            value: 'scene'
+          }, 'Toute cette scène')
+        : null,
+
+      h('option', {
+        value: 'play'
+      }, 'Toute la répétition')
+    );
+
+    // Appliquer le remplacement
+    function apply() {
+      rehearsalCast.set(
+        roleId,
+        item.n,
+        scopeSelect.value,
+        actorSelect.value
+      );
+
+      dialog.close();
+      refreshActorBadges();
+
+      notice('Remplacement temporaire appliqué.');
+    }
+
+    // Annuler le remplacement sur le périmètre choisi
+    function reset() {
+      rehearsalCast.set(
+        roleId,
+        item.n,
+        scopeSelect.value,
+        null
+      );
+
+      dialog.close();
+      refreshActorBadges();
+
+      notice('Remplacement annulé pour ce périmètre.');
+    }
+
+    dialog.append(
+      h('h2', {}, 'Changer de comédien'),
+
+      h('p', { class: 'doux' }, roleName),
+
+      h('label', {},
+        'Comédien',
+        actorSelect
+      ),
+
+      h('label', {},
+        'Appliquer à',
+        scopeSelect
+      ),
+
+      h('p', { class: 'doux' },
+        'Ce changement sera conservé uniquement ' +
+        'pendant cette répétition.'
+      ),
+
+      h('div', { class: 'rangee' },
+
+        h('button', {
+          class: 'principal',
+          onclick: act(apply)
+        }, 'Appliquer'),
+
+        h('button', {
+          onclick: () => dialog.close()
+        }, 'Annuler')
+      ),
+
+      h('button', {
+        class: 'discret',
+        onclick: act(reset)
+      }, 'Réinitialiser ce périmètre')
+    );
+
+    // Empêcher les raccourcis de répétition
+    // pendant la sélection
+    dialog.addEventListener('keydown', event => {
+      event.stopPropagation();
+    });
+
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+
+      if (panel === pickerPanel) {
+        panel = null;
+      }
+    });
+
+    const pickerPanel = {
+      close() {
+        dialog.close();
+        dialog.remove();
+      }
+    };
+
+    panel = pickerPanel;
+
+    document.body.append(dialog);
+
+    dialog.showModal();
+  }
+
+  function refreshActorBadges() {
+    for (const item of items) {
+
+      if (item.type !== 'replique') continue;
+
+      const container = lignes[item.n]?.querySelector(
+        '.actor-badges'
+      );
+
+      if (!container) continue;
+
+      container.replaceChildren(
+        ...badgesForItem(item)
+      );
+    }
   }
 
   const items = parsed.items, blankMs = +pref('blanc', '3') * 1000;
@@ -145,7 +329,6 @@ export async function rehearsalView({
 
     const header = h('span', { class: 'nom' },
       i.name + (i.note ? ` (${i.note})` : ''),
-      ...badgesForItem(i).flatMap(badge => [' ', badge]),
       ...marks
     );
     btn.replaceChildren(header, dit);
@@ -156,6 +339,15 @@ export async function rehearsalView({
     const btn = h('button', { class: `item ${i.type}`, onclick: () => { if (running()) engine.start(i.n); else { select(i.n); watch.from = i.n; prepare(); } } });
     fill(i, btn);
     const wrap = h('div', { class: 'ligne' }, btn);
+    if (i.type === 'replique') {
+
+      const badgeContainer = h('div', {
+        class: 'actor-badges'
+      }, ...badgesForItem(i));
+
+      wrap.append(badgeContainer);
+    }
+
     if (i.type === 'replique' || i.type === 'didascalie') wrap.append(h('span', { class: 'outils' },
       h('button', { 'aria-label': 'Corriger cette ligne', title: 'Corriger cette ligne', onclick: () => edit(i, wrap, btn) }, icon(CRAYON)),
       i.type === 'replique' && canRecord ? h('button', { 'aria-label': 'Enregistrer cette réplique avec ma voix', title: 'Enregistrer avec ma voix', onclick: () => record(i, wrap, btn) }, icon(MICRO)) : null));
