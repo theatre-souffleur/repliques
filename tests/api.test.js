@@ -187,3 +187,111 @@ test('refus d’un rôle attribué à un comédien inconnu', async () => {
 
   assert.equal(response.status, 400);
 });
+
+test('les interprètes supplémentaires sont validés, conservés si omis et effaçables', async () => {
+  const actors = ['Jo', 'Lou'].map((name, color) => ({ id: crypto.randomUUID(), name, color }));
+  const [a, b] = actors.map(actor => actor.id);
+  const body = { title: 'Essai', text: 'LUCE.- Oui.' };
+  const alternates = { luce: [b] };
+  const options = { actors, assignments: { luce: a }, alternates };
+  const created = await call('POST', 'plays', { ...body, options });
+  assert.equal(created.status, 201);
+  const path = `plays/${(await created.json()).id}`;
+  const update = options => call('PUT', path, { ...body, options });
+  const read = async () => (await (await call('GET', path)).json()).options.alternates;
+
+  assert.equal((await update({})).status, 200);
+  assert.deepEqual(await read(), alternates);
+  for (const invalid of [
+    null, [], 'Lou', { autre: [b] }, { luce: b }, { luce: [a] },
+    { luce: [b, b] }, { luce: [crypto.randomUUID()] }
+  ]) {
+    assert.equal((await update({ alternates: invalid })).status, 400);
+  }
+  assert.deepEqual(await read(), alternates);
+  assert.equal((await update({ alternates: { luce: [] } })).status, 200);
+  assert.deepEqual(await read(), {});
+});
+
+// ============================================================
+// Persistance des distributions multi-comédiens
+// ============================================================
+
+test('Distribution multiple conservée, validée puis effacée', async () => {
+
+  const actors = ['Jo', 'Lou', 'Sam'].map((name, color) => ({
+    id: crypto.randomUUID(),
+    name,
+    color
+  }));
+
+  const [a, b, c] = actors.map(x => x.id);
+
+  const text = 'LUCE.- Bonjour.';
+
+  const options = {
+    actors,
+    assignments: { luce: a },
+    alternates: { luce: [b, c] }
+  };
+
+  // Création de la pièce
+  const created = await call('POST', 'plays', {
+    title: 'Essai',
+    text,
+    options
+  });
+
+  assert.ok(created.ok);
+
+  const path = 'plays/' + (await created.json()).id;
+
+  const read = async () =>
+    (await (await call('GET', path)).json()).options;
+
+  const save = opts => call('PUT', path, {
+    title: 'Nouveau titre',
+    text,
+    options: opts
+  });
+
+  // Persistance initiale
+  assert.deepEqual(
+    (await read()).alternates,
+    options.alternates
+  );
+
+  // Modification sans toucher à la distribution
+  assert.ok((await save({})).ok);
+
+  const saved = await read();
+
+  assert.deepEqual(saved.alternates, options.alternates);
+  assert.deepEqual(saved.assignments, options.assignments);
+
+  // Vérification des distributions invalides
+  for (const alternates of [
+    { luce: [a] },
+    { luce: [b, b] },
+    { luce: [crypto.randomUUID()] },
+    { pierre: [b] },
+    { luce: b },
+    null
+  ]) {
+    assert.equal(
+      (await save({ alternates })).status,
+      400
+    );
+
+    // Une erreur ne doit pas écraser les données
+    assert.deepEqual(await read(), saved);
+  }
+
+  // Suppression volontaire des interprètes supplémentaires
+  assert.ok((await save({ alternates: {} })).ok);
+
+  const final = await read();
+
+  assert.deepEqual(final.alternates, {});
+  assert.deepEqual(final.assignments, options.assignments);
+});
