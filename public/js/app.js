@@ -471,6 +471,7 @@ const r = await rehearsalView({
   ),
   actors: play.options.actors ?? [],
   assignments: play.options.assignments ?? {},
+  alternates: play.options.alternates ?? {},
   start,
   auto: !!auto
 });  leave = () => r.close();
