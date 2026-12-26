@@ -114,3 +114,76 @@ test('Les noms affichés sont conservés à la création et après modification'
     'LUCE.- Oui.'
   );
 });
+
+test('un PUT sans distribution conserve les comédiens et leurs rôles', async () => {
+  const actor = { id: crypto.randomUUID(), name: 'Lou', color: 0 };
+  const options = { actors: [actor], assignments: { luce: actor.id } };
+  const body = { title: 'Essai', text: 'LUCE.- Oui.' };
+  const created = await call('POST', 'plays', { ...body, options });
+  assert.equal(created.status, 201);
+  const path = `plays/${(await created.json()).id}`;
+
+  assert.equal((await call('PUT', path, body)).status, 200);
+  const saved = await (await call('GET', path)).json();
+  assert.deepEqual(saved.options.actors, options.actors);
+  assert.deepEqual(saved.options.assignments, options.assignments);
+
+  const invalid = { ...options, actors: [] };
+  assert.equal((await call('PUT', path, { ...body, options: invalid })).status, 400);
+  const duplicate = { ...options, actors: [actor, actor] };
+  assert.equal((await call('PUT', path, { ...body, options: duplicate })).status, 400);
+});
+
+test('distribution conservée après modification du titre', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+
+  const actors = [
+    { id, name: 'Camille', color: 2 }
+  ];
+
+  const assignments = {
+    'homme-1': id,
+    pierre: id
+  };
+
+  const text = 'HOMME 1.- Bonjour.\nPIERRE.- Salut.';
+
+  const created = await call('POST', 'plays', {
+    title: 'Essai',
+    text,
+    options: { actors, assignments }
+  });
+
+  assert.ok(created.ok);
+
+  const path = 'plays/' + (await created.json()).id;
+
+  const updated = await call('PUT', path, {
+    title: 'Essai modifié',
+    text,
+    options: {}
+  });
+
+  assert.ok(updated.ok);
+
+  const saved = await (await call('GET', path)).json();
+
+  assert.equal(saved.title, 'Essai modifié');
+  assert.deepEqual(saved.options.actors, actors);
+  assert.deepEqual(saved.options.assignments, assignments);
+});
+
+test('refus d’un rôle attribué à un comédien inconnu', async () => {
+  const response = await call('POST', 'plays', {
+    title: 'Essai',
+    text: 'PIERRE.- Salut.',
+    options: {
+      actors: [],
+      assignments: {
+        pierre: '22222222-2222-4222-8222-222222222222'
+      }
+    }
+  });
+
+  assert.equal(response.status, 400);
+});

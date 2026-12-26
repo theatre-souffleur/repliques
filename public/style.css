@@ -346,3 +346,269 @@ dialog h2 { margin-top: 0; }
     font-size: 1rem;
   }
 }
+
+/* ============================================================
+   DISTRIBUTION — Gestion des comédiens
+   ============================================================ */
+
+.distribution {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.distribution h2 {
+  margin: 1.5rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.distribution h2:first-child {
+  margin-top: 0;
+}
+
+/* ------------------------------------------------------------
+   Badges des comédiens
+   ------------------------------------------------------------ */
+
+.actor-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+
+  width: fit-content;
+  max-width: 100%;
+
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+
+  font-size: 0.85rem;
+  font-weight: 650;
+  line-height: 1.4;
+
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+/* ------------------------------------------------------------
+   Formulaire d'ajout
+   ------------------------------------------------------------ */
+
+.distribution form.rangee {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.distribution form input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------
+   Cartes des comédiens
+   ------------------------------------------------------------ */
+
+.distribution form + .liste {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.8rem;
+  margin: 0;
+}
+
+.distribution form + .liste > li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+
+  min-width: 0;
+  padding: 1rem;
+
+  background: var(--plan);
+  border: 1px solid var(--trait);
+  border-radius: 1rem;
+
+  transition: border-color 0.2s ease;
+}
+
+.distribution form + .liste > li:focus-within {
+  border-color: var(--or);
+}
+
+.distribution form + .liste p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.distribution form + .liste p.doux {
+  color: var(--doux);
+  font-size: 0.8rem;
+}
+
+/* ------------------------------------------------------------
+   Actions sur les comédiens
+   ------------------------------------------------------------ */
+
+.distribution form + .liste .rangee {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+
+  width: 100%;
+  margin: auto 0 0;
+  padding-top: 0.8rem;
+
+  border-top: 1px solid var(--trait);
+}
+
+.distribution form + .liste select {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
+
+.distribution form + .liste button {
+  min-width: 0;
+  min-height: 2.6rem;
+  padding: 0.5rem;
+  font-size: 0.85rem;
+  border-radius: 0.7rem;
+}
+
+.distribution button.danger {
+  color: var(--alerte);
+  background: transparent;
+  border: 1px solid var(--trait);
+}
+
+.distribution button.danger:hover {
+  background: rgba(240, 154, 126, 0.1);
+  border-color: var(--alerte);
+}
+
+/* ------------------------------------------------------------
+   Progression de la distribution
+   ------------------------------------------------------------ */
+
+.distribution [role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+
+  margin: 0;
+  padding: 0.8rem 1rem;
+
+  color: #a7e4c9;
+  background: rgba(105, 206, 164, 0.08);
+  border: 1px solid rgba(105, 206, 164, 0.22);
+  border-radius: 0.8rem;
+
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------
+   Attribution des rôles
+   ------------------------------------------------------------ */
+
+.distribution .liste > .perso {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
+  align-items: center;
+  gap: 0.8rem;
+
+  padding: 0.8rem 1rem;
+
+  background: var(--plan);
+  border: 1px solid var(--trait);
+  border-radius: 0.8rem;
+}
+
+.distribution .perso strong {
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.distribution .perso select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.8rem;
+  font-size: 0.9rem;
+  border-radius: 0.7rem;
+}
+
+/* Rôle non attribué */
+
+.distribution .perso:has(option[value=""]:checked) {
+  border-left: 3px solid var(--or);
+}
+
+.distribution .perso select:has(option[value=""]:checked) {
+  color: var(--doux);
+  font-style: italic;
+}
+
+/* Rôle attribué */
+
+.distribution .perso:has(option:checked:not([value=""])) {
+  border-left: 3px solid #78c9a7;
+}
+
+/* ------------------------------------------------------------
+   Enregistrement
+   ------------------------------------------------------------ */
+
+.distribution > button.principal {
+  width: 100%;
+  margin-top: 0.5rem;
+  min-height: 3.2rem;
+  border-radius: 0.9rem;
+}
+
+/* ------------------------------------------------------------
+   Accessibilité
+   ------------------------------------------------------------ */
+
+.distribution :is(button, input, select):focus-visible {
+  outline: 2px solid var(--or);
+  outline-offset: 3px;
+}
+
+/* ------------------------------------------------------------
+   Mobile
+   ------------------------------------------------------------ */
+
+@media (max-width: 520px) {
+
+  .distribution {
+    gap: 0.8rem;
+  }
+
+  .distribution form.rangee {
+    grid-template-columns: 1fr;
+  }
+
+  .distribution form + .liste {
+    grid-template-columns: 1fr;
+  }
+
+  .distribution .liste > .perso {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+
+  .distribution .perso select {
+    width: 100%;
+  }
+
+  .distribution form + .liste button {
+    min-height: 2.8rem;
+  }
+}
