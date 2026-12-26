@@ -216,7 +216,13 @@ export function parsePlay(raw, options = {}) {
     return [id];
   };
   const speak = (name, note, text) => {
-    current = { type: 'replique', speakers: speakersOf(name), name, note, text };
+    current = {
+    type: 'replique',
+    speakers: [...new Set(speakersOf(name))],
+    name,
+    note,
+    text
+  };
     items.push(current);
   };
   const push = (type, text) => { current = null; items.push({ type, text }); };
@@ -312,7 +318,46 @@ export function parsePlay(raw, options = {}) {
   const characters = [...counts].filter(([id]) => !EVERYONE.has(id))
     .map(([id, count]) => ({ id, name: labels.get(id) || cast.get(id) || id.toUpperCase(), count, listed: cast.has(id) }))
     .sort((a, b) => b.count - a.count);
-  const silent = [...cast].filter(([id]) => !counts.has(id)).map(([, n]) => n);
+  // Gestion des noms personnalisés des personnages
+const display = new Map();
+
+for (const character of characters) {
+  const alias = options.names &&
+    Object.hasOwn(options.names, character.id) &&
+    options.names[character.id];
+
+  // Appliquer le nouveau nom sans modifier l'identifiant
+  if (typeof alias === 'string' && alias.trim()) {
+    character.name = alias.trim();
+  }
+
+  display.set(character.id, character.name);
+}
+
+// Actualiser les noms affichés dans les répliques
+for (const item of out) {
+  if (
+    item.type !== 'replique' ||
+    !item.speakers.every(id => display.has(id))
+  ) {
+    continue;
+  }
+
+  const renamed = item.speakers.some(
+    id => Object.hasOwn(options.names || {}, id)
+  );
+
+  const merged = item.speakers.some(
+    id => Object.values(merge).includes(id)
+  );
+
+  if (renamed || merged) {
+    item.name = item.speakers
+      .map(id => display.get(id))
+      .join(' ET ');
+  }
+}
+    const silent = [...cast].filter(([id]) => !counts.has(id)).map(([, n]) => n);
   return { title: guessTitle(header), header, items: out, characters, silent };
 }
 

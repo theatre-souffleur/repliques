@@ -52,3 +52,65 @@ test('corriger une ligne, sans écraser les autres corrections, puis revenir à 
   assert.deepEqual(parsePlay('PIERRE- Autre.', { edits: { 0: { from: 'Oui.', to: 'Vrai.' } } }).items[0].text, 'Autre.'); // texte changé : correction ignorée
   await call('DELETE', `plays/${p.id}`);
 });
+/**
+ * Vérification de la persistance des noms personnalisés.
+ */
+
+test('Les noms affichés sont conservés à la création et après modification', async () => {
+
+  // Configuration initiale du personnage
+  const options = {
+    names: {
+      luce: 'Lucie'
+    },
+    voices: {
+      luce: {
+        v: 'F1'
+      }
+    }
+  };
+
+  // Création de la pièce
+  const response = await call('POST', 'plays', {
+    title: 'Test personnages',
+    text: 'LUCE.- Oui.',
+    options
+  });
+
+  const play = await response.json();
+
+  // Vérification du nom initial
+  assert.equal(play.options.names.luce, 'Lucie');
+
+  // Modification du nom
+  play.options.names.luce = 'Lucette';
+
+  await call(
+    'PUT',
+    'plays/' + play.id,
+    play
+  );
+
+  // Récupération de la pièce enregistrée
+  const saved = await (
+    await call('GET', 'plays/' + play.id)
+  ).json();
+
+  // Vérification de la persistance du nouveau nom
+  assert.equal(
+    saved.options.names.luce,
+    'Lucette'
+  );
+
+  // Vérification de la conservation de la voix
+  assert.equal(
+    saved.options.voices.luce.v,
+    'F1'
+  );
+
+  // Vérification de l'intégrité du texte original
+  assert.equal(
+    saved.text,
+    'LUCE.- Oui.'
+  );
+});

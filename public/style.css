@@ -130,3 +130,219 @@ dialog h2 { margin-top: 0; }
 .edition { width: 100%; min-height: 0; resize: none; overflow: hidden; font: inherit; font-size: 1.15rem; line-height: 1.45; padding: .3rem .4rem; }
 .editeur .rangee, .enregistreur .rangee { margin: .5rem 0 .2rem; }
 .editeur p, .enregistreur p { margin: .3rem 0; }
+
+/* ============================================================
+   GESTION DES PERSONNAGES
+   ============================================================ */
+
+.cast-editor {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--trait);
+}
+
+/* Titre de la section */
+
+.cast-editor h2 {
+  margin-top: 0;
+  margin-bottom: .8rem;
+  font-size: 1.3rem;
+  font-weight: 650;
+}
+
+/* Résumé des statistiques */
+
+.cast-editor [role="status"] {
+  display: block;
+  padding: .8rem 1rem;
+  margin-bottom: 1rem;
+
+  background: var(--plan2);
+  border-left: 4px solid var(--or);
+  border-radius: .6rem;
+
+  color: var(--or);
+  font-size: .95rem;
+  font-weight: 600;
+}
+
+/* Texte explicatif */
+
+.cast-editor > .doux {
+  margin-bottom: 1.5rem;
+  line-height: 1.6;
+}
+
+/* Liste des personnages */
+
+.cast-editor .liste {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Carte personnage */
+
+.cast-editor .liste > li {
+  min-width: 0;
+  padding: 1.1rem;
+
+  background: var(--plan);
+  border: 1px solid var(--trait);
+  border-radius: 1rem;
+
+  overflow-wrap: anywhere;
+
+  transition:
+    border-color .2s ease,
+    background-color .2s ease;
+}
+
+/* Survol d'une carte */
+
+.cast-editor .liste > li:hover {
+  border-color: var(--doux);
+}
+
+/* Carte en cours de modification */
+
+.cast-editor .liste > li:focus-within {
+  border-color: var(--or);
+}
+
+/* Nom du personnage et nombre de répliques */
+
+.cast-editor li > strong {
+  display: block;
+  margin-bottom: .4rem;
+
+  color: var(--texte);
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+/* Extrait de la première réplique */
+
+.cast-editor li > .doux {
+  margin-bottom: 1rem;
+  padding-left: .8rem;
+
+  border-left: 2px solid var(--trait);
+
+  font-size: .85rem;
+  font-style: italic;
+  line-height: 1.5;
+
+  overflow-wrap: anywhere;
+}
+
+/* Organisation des champs */
+
+.cast-editor .cast-fields {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(0, 1fr);
+
+  gap: .8rem;
+  align-items: center;
+}
+
+/* Champs de saisie et listes déroulantes */
+
+.cast-editor .cast-fields input,
+.cast-editor .cast-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.8rem;
+
+  background: var(--fond);
+  border: 1px solid var(--trait);
+  border-radius: .6rem;
+
+  padding: .7rem;
+  font-size: .9rem;
+
+  transition: border-color .2s ease;
+}
+
+/* Survol des champs */
+
+.cast-editor .cast-fields input:hover,
+.cast-editor .cast-fields select:hover {
+  border-color: var(--doux);
+}
+
+/* Champs désactivés */
+
+.cast-editor .cast-fields input:disabled,
+.cast-editor .cast-fields select:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* Personnage fusionné ou exclu */
+
+.cast-editor li:has(input:disabled) {
+  background: var(--fond);
+  border-style: dashed;
+}
+
+/* Information complémentaire */
+
+.cast-editor li > small {
+  display: block;
+  margin-top: .8rem;
+
+  color: var(--doux);
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
+/* Boutons de validation */
+
+.cast-editor > .rangee {
+  margin-top: 1.5rem;
+  gap: .8rem;
+}
+
+.cast-editor > .rangee button {
+  min-height: 3.2rem;
+  font-size: .95rem;
+}
+
+/* Bouton principal */
+
+.cast-editor .principal {
+  font-weight: 700;
+}
+
+/* ============================================================
+   RESPONSIVE — MOBILE
+   ============================================================ */
+
+@media (max-width: 600px) {
+
+  .cast-editor .cast-fields {
+    grid-template-columns: 1fr;
+    gap: .6rem;
+  }
+
+  .cast-editor .liste > li {
+    padding: .9rem;
+  }
+
+  .cast-editor > .rangee {
+    flex-direction: column-reverse;
+  }
+
+  .cast-editor > .rangee button {
+    width: 100%;
+    flex: none;
+  }
+
+  .cast-editor .cast-fields input,
+  .cast-editor .cast-fields select {
+    font-size: 1rem;
+  }
+}

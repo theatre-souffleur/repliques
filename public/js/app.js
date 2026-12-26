@@ -7,6 +7,7 @@ import { assignVoices, toggleVoice, genderOf, lineKey } from './cast.js';
 import { h, notice, go, pref, setPref, back, head, act, choice, inviteButton, VoiceWatch, duration } from './ecrans.js';
 import { rehearsalView } from './repetition.js';
 import { canRecord, startRecording } from './enregistreur.js';
+import { characterEditor } from './characters.js';
 
 const root = document.getElementById('app');
 let leave = null, drawing = 0;
@@ -67,55 +68,105 @@ function pageAdd() {
 
   let fileName = 'Pièce sans titre';
 
-  const create = async () => {
-    status.className = '';
-    status.textContent = 'Analyse du texte…';
+  // Zone de validation des personnages
+  const review = h('div', {});
 
-    try {
-      const raw = text.value;
+  // Invalidation de l'analyse si le texte est modifié
+  text.addEventListener('input', () => {
 
-      if (!raw.trim()) {
-        throw new Error('Le texte est vide.');
-      }
+    if (review.childElementCount) {
 
-      const p = parsePlay(raw);
-      const n = p.items.filter(
-        i => i.type === 'replique'
-      ).length;
+      review.replaceChildren();
 
-      if (!n) {
-        throw new Error('Aucune réplique reconnue.');
-      }
-
-      const made = await api.create({
-        title: p.title || fileName,
-        text: raw,
-        options: { voices: {} }
-      });
-
-      go(`/piece/${made.id}`);
-
-    } catch (e) {
-      status.className = 'alerte';
-      status.textContent = e.message;
+      status.textContent =
+        'Texte modifié. Vérifiez à nouveau les personnages.';
     }
+  });
+
+  // Ouverture du composant de gestion des personnages
+  const create = () => {
+
+    const raw = text.value;
+
+    if (!raw.trim()) {
+      throw new Error('Le texte est vide.');
+    }
+
+    // Éviter de créer plusieurs fois le composant
+    if (review.childElementCount) {
+      return review.querySelector('h2').focus();
+    }
+
+    const editor = characterEditor(
+
+      raw,
+
+      // Options initiales
+      {
+        voices: {}
+      },
+
+      // Libellé du bouton
+      'Créer la pièce',
+
+      // Sauvegarde après validation
+      async (options, parsed) => {
+
+        if (text.value !== raw) {
+          throw new Error('Le texte a changé.');
+        }
+
+        const made = await api.create({
+          title: parsed.title || fileName,
+          text: raw,
+          options
+        });
+
+        go(`/piece/${made.id}`);
+      }
+    );
+
+    // Affichage du composant
+    review.replaceChildren(editor);
+
+    status.textContent = '';
+
+    editor.querySelector('h2').focus();
   };
 
-  const preview = h('div', {},
-    h('h2', {}, 'Vérifier le texte'),
-    h('p', { class: 'doux' },
-      'Corrigez les éventuelles erreurs avant de créer la pièce.'
-    ),
-    text,
-    h('div', { class: 'rangee' },
-      h('button', {
+const preview = h(
+  'div',
+  {},
+
+  h('h2', {}, 'Vérifier le texte'),
+
+  h(
+    'p',
+    { class: 'doux' },
+    'Corrigez les éventuelles erreurs avant de créer la pièce.'
+  ),
+
+  text,
+
+  h(
+    'div',
+    { class: 'rangee' },
+
+    h(
+      'button',
+      {
         class: 'principal',
         onclick: act(create)
-      }, 'Créer la pièce')
+      },
+      'Vérifier les personnages'
     )
-  );
+  ),
 
-  preview.hidden = true;
+  // Emplacement du composant
+  review
+);
+
+preview.hidden = true;
 
   const input = h('input', {
     type: 'file',
@@ -142,7 +193,8 @@ function pageAdd() {
         }
 
         fileName = f.name.replace(/\.[^.]+$/, '');
-        text.value = raw;
+        text.value = raw;// Réinitialiser la distribution lors d'un nouvel import
+        review.replaceChildren();
 
         const parsed = parsePlay(raw);
         const count = parsed.items.filter(
@@ -252,22 +304,68 @@ async function pagePlay(id) {
 }
 
 /* ---------- Correction des personnages ---------- */
+/**
+ * Gestion des personnages d'une pièce existante.
+ */
+
 async function pageCast(id) {
-  const { play, parsed } = await open(id), o = play.options;
-  const save = async () => { await api.update(id, play); render(); };
-  return [head('Corriger les personnages', back(`#/piece/${id}`)),
-    h('p', { class: 'doux' }, 'À utiliser si un nom est mal reconnu ou apparaît deux fois.'),
-    h('ul', { class: 'liste' }, parsed.characters.map(c => h('li', { class: 'perso' },
-      h('div', {}, h('strong', {}, c.name), h('div', { class: 'doux' }, plural(c.count, 'réplique'))),
-      h('select', { 'aria-label': `Corriger ${c.name}`, onchange: e => {
-        const v = e.target.value;
-        if (v === '!') o.ignore.push(c.id); else if (v) o.merge[c.id] = v;
-        save().catch(x => notice(x.message));
-      } }, h('option', { value: '' }, 'Nom correct'), h('option', { value: '!' }, 'Pas un personnage'),
-        parsed.characters.filter(k => k.id !== c.id).map(k => h('option', { value: k.id }, `C’est ${k.name}`)))))),
-    (o.ignore.length || Object.keys(o.merge).length) ? h('button', { class: 'discret', onclick: act(async () => { o.ignore = []; o.merge = {}; await save(); }) }, 'Annuler les corrections') : null,
-    parsed.silent.length ? h('p', { class: 'doux' }, `Dans la liste, mais sans réplique : ${parsed.silent.join(', ')}.`) : null,
-    h('h2', {}, 'En-tête ignoré'), h('p', { class: 'doux' }, parsed.header.join(' · ').slice(0, 600) || 'Aucun.')];
+
+  // Chargement de la pièce et de sa configuration
+  const { play, parsed } = await open(id);
+
+  // Réutilisation du composant de gestion
+  const editor = characterEditor(
+
+    play.text,
+
+    play.options,
+
+    'Enregistrer pour la troupe',
+
+    async options => {
+
+      // Sauvegarder les modifications
+      await api.update(id, {
+        ...play,
+        options
+      });
+
+      // Retour à la fiche de la pièce
+      go(`/piece/${id}`);
+    }
+  );
+
+  return [
+
+    head(
+      'Corriger les personnages',
+      back(`#/piece/${id}`)
+    ),
+
+    editor,
+
+    // Personnages présents dans la distribution
+    // mais sans réplique détectée
+    parsed.silent.length
+
+      ? h(
+          'p',
+          { class: 'doux' },
+          'Personnages sans réplique avant modification · ' +
+          parsed.silent.join(', ')
+        )
+
+      : null,
+
+    // Informations sur l'en-tête
+    h('h2', {}, 'En-tête ignoré'),
+
+    h(
+      'p',
+      { class: 'doux' },
+      parsed.header.join(' · ').slice(0, 600) || 'Aucun.'
+    )
+  ];
 }
 
 /* ---------- Répétition ---------- */
