@@ -36,7 +36,8 @@ export async function rehearsalView({
   assignments = {},
   alternates = {},
   start,
-  auto
+  auto,
+  signal
 }) {
 
   // Index des comédiens pour un accès rapide.
@@ -100,6 +101,7 @@ export async function rehearsalView({
       const button = h('button', {
         type: 'button',
         class: 'actor-switchable',
+        'data-role': roleId,
         title: 'Changer de comédien',
         'aria-label': 'Changer l’interprète de ' + roleLabel,
 
@@ -188,7 +190,7 @@ export async function rehearsalView({
       );
 
       dialog.close();
-      refreshActorBadges();
+      refreshActorBadges(item.n, roleId);
 
       notice('Remplacement temporaire appliqué.');
     }
@@ -203,7 +205,7 @@ export async function rehearsalView({
       );
 
       dialog.close();
-      refreshActorBadges();
+      refreshActorBadges(item.n, roleId);
 
       notice('Remplacement annulé pour ce périmètre.');
     }
@@ -274,7 +276,7 @@ export async function rehearsalView({
     dialog.showModal();
   }
 
-  function refreshActorBadges() {
+  function refreshActorBadges(n, roleId) {
     for (const item of items) {
 
       if (item.type !== 'replique') continue;
@@ -285,14 +287,18 @@ export async function rehearsalView({
 
       if (!container) continue;
 
-      container.replaceChildren(
-        ...badgesForItem(item)
-      );
+      container.replaceChildren(...badgesForItem(item));
+      if (item.n === n) {
+        const button = [...container.children].find(el => el.dataset.role === roleId);
+        button?.focus({ preventScroll: true });
+      }
     }
   }
 
   const items = parsed.items, blankMs = +pref('blanc', '3') * 1000;
-  const player = new Player({ playId: id, audio: await api.audioList(id), voices });
+  const audio = await api.audioList(id);
+  signal?.throwIfAborted();
+  const player = new Player({ playId: id, audio, voices });
   const listener = new Listener({ mode: pref('ecoute', 'auto'), device: pref('micro', ''), onNotice: m => notice(m, 9000) });
   let begun = false, shown = -1, progress = 0, movedAt = 0, heard = '', lock = null, state = null;
 
@@ -365,7 +371,7 @@ export async function rehearsalView({
     area.value = i.text;
     const grow = () => { area.style.height = 'auto'; area.style.height = `${area.scrollHeight + 2}px`; };
     const send = async to => {
-      const saved = await api.editLine(id, i.n, base, to), e = saved.options?.edits?.[i.n];
+      const saved = await api.editLine(id, i.n, base, to, i.text), e = saved.options?.edits?.[i.n];
       if (e) { i.text = e.to; i.original = base; } else { i.text = base; delete i.original; }
       closePanel(); fill(i, btn); watch.tick();
       notice(e ? 'Correction enregistrée pour toute la troupe.' : 'Texte d’origine rétabli pour toute la troupe.');
@@ -394,12 +400,13 @@ export async function rehearsalView({
     const hush = () => { sound?.pause(); sound = null; };
     const listen = () => { hush(); sound = new Audio(take.url); return sound.play().catch(() => {}); };
     const drop = () => { hush(); if (take) URL.revokeObjectURL(take.url); take = null; };
-    const back = () => { drop(); if (player.audio.has(key)) draw('menu'); else closePanel(); };
+    const back = () => { rec?.cancel(); rec = null; drop(); if (player.audio.has(key)) draw('menu'); else closePanel(); };
     const draw = state => {
       if (state === 'rec') return box.replaceChildren(h('p', {}, h('span', { class: 'puce rouge' }, 'Enregistrement en cours'), ' Dire la réplique, puis arrêter.'),
         h('div', { class: 'rangee' }, h('button', { class: 'principal', onclick: act(async () => {
           const r = rec; rec = null; draw('envoi'); box.firstChild.textContent = 'Arrêt…';
           const blob = await r.stop();
+          if (!box.isConnected) return;
           take = { blob, url: URL.createObjectURL(blob) };
           draw('ecoute'); listen(); // on réentend tout de suite
         }) }, '■ Arrêter'), h('button', { onclick: back }, 'Annuler')));
@@ -428,11 +435,15 @@ export async function rehearsalView({
           }) }, 'Revenir à la voix artificielle'),
           h('button', { class: 'discret', onclick: closePanel }, 'Fermer')));
     };
-    const start = async () => { rec = await startRecording(pref('micro', '')); draw('rec'); };
+    const start = async () => {
+      rec = await startRecording(pref('micro', ''));
+      if (!box.isConnected) return rec.cancel();
+      draw('rec');
+    };
     wrap.append(box);
     panel = { close() { rec?.cancel(); drop(); box.remove(); } };
     if (player.audio.has(key)) draw('menu');
-    else { draw('envoi'); box.firstChild.textContent = 'Ouverture du micro…'; start().catch(e => { closePanel(); notice(e.message); }); }
+    else { draw('envoi'); box.firstChild.textContent = 'Ouverture du micro…'; start().catch(e => { if (box.isConnected) { closePanel(); notice(e.message); } }); }
   }
   const paint = () => { for (const s of rows[shown]?.querySelectorAll('.mot') || []) s.classList.toggle('fait', s.k.to <= progress && s.k.to > s.k.from); };
   function select(n) {
@@ -512,8 +523,15 @@ export async function rehearsalView({
     muet.hidden = false;
   }
   async function begin() {
-    if (!begun) { begun = true; await player.unlock().catch(() => {}); await listener.prepare(); }
+    if (!begun) {
+      begun = true;
+      await player.unlock().catch(() => {});
+      if (signal?.aborted) return;
+      await listener.prepare();
+      if (signal?.aborted) return listener.close();
+    }
     try { lock = await navigator.wakeLock?.request('screen'); } catch { /* écran non verrouillable */ }
+    if (signal?.aborted) return lock?.release();
     engine.resume();
   }
   const upcoming = () => items.slice(engine.index).filter(i => i.type === 'replique' && !isMine(i, role) && /[\p{L}\p{N}]/u.test(spokenText(i.text))).slice(0, FIRST);
@@ -524,7 +542,7 @@ export async function rehearsalView({
     main.textContent = ok ? 'Commencer' : `Préparation des premières voix : ${ready} sur ${need.length}`;
     if (ok) { player.preload(need); manque.hidden = true; return; }
     manque.hidden = false;
-    const blocked = watch?.state?.etat === 'limite' || watch?.state?.erreur;
+    const blocked = ['limite', 'incomplet', 'pret'].includes(watch?.state?.etat) || watch?.state?.erreur;
     titre.textContent = blocked ? 'Attention, les premières répliques n’ont pas encore leur voix.' : 'Les premières voix se préparent.';
     reessayer.hidden = !blocked;
     raison.textContent = blocked ? whyMissing(watch.state) : 'Cela prend une à deux minutes la première fois. Ensuite, elles sont gardées pour toute la troupe.';
@@ -558,12 +576,13 @@ export async function rehearsalView({
 
   const first = engine.index;
   shown = -1;
-  requestAnimationFrame(() => {
+  const initialFrame = requestAnimationFrame(() => {
     select(first); prepare();
     if (auto && !main.disabled && navigator.userActivation?.hasBeenActive) begin();
   });
   return {
     close() {
+      cancelAnimationFrame(initialFrame);
       closePanel(); engine.stop(); watch.close(); clearInterval(timer); listener.close(); player.close(); lock?.release().catch(() => {});
       document.removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', hide);
     },

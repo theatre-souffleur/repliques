@@ -20,11 +20,15 @@ export const api = {
   play: id => call('GET', `plays/${id}`),
   create: p => call('POST', 'plays', { body: p }),
   update: (id, p) => call('PUT', `plays/${id}`, { body: p }),
+  updateOptions(id, original, changes) {
+    const before = Object.fromEntries(Object.keys(changes).map(key => [key, original[key]]));
+    return call('PATCH', `plays/${id}`, { body: { before, changes } });
+  },
   remove: id => call('DELETE', `plays/${id}`),
   audioList: id => call('GET', `plays/${id}/audio`),
   audio: (id, key, v) => call('GET', `plays/${id}/audio/${key}?v=${encodeURIComponent(v || '')}`, { raw: true }),
   putAudio: (id, key, blob) => call('PUT', `plays/${id}/audio/${key}`, { body: blob, type: blob.type || 'audio/webm' }),
-  editLine: (id, n, from, to) => call('PATCH', `plays/${id}/texte`, { body: { n, from, to } }),
+  editLine: (id, n, from, to, expected) => call('PATCH', `plays/${id}/texte`, { body: { n, from, to, expected } }),
   voices: (id, depuis) => call('POST', `plays/${id}/voix`, { body: { depuis } }),
   removeAudio: (id, key) => call('DELETE', `plays/${id}/audio/${key}`),
 };
