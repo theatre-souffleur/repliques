@@ -1,6 +1,6 @@
 # Tester Répliques de bout en bout
 
-La suite exerce les dix parcours prioritaires sur une troupe fictive. Elle utilise l’interface de Répliques, le serveur HTTP local, les validations et les écritures conditionnelles de l’application. Les tests Node existants restent indépendants. Deux tests de reproduction signalent des défauts connus dans la section Diagnostic.
+La suite exerce les dix parcours prioritaires sur une troupe fictive. Elle utilise l’interface de Répliques, le serveur HTTP local, les validations et les écritures conditionnelles de l’application. Les tests Node existants restent indépendants. Deux tests de non-régression couvrent la reprise en qualité réduite et l’accès tactile en fin de pièce.
 
 ## Démarrer
 
@@ -25,12 +25,13 @@ Sous Linux, pour installer également les bibliothèques système, utiliser `npx
 | `npx playwright test --project=firefox` | Firefox bureau |
 | `npx playwright test --project=webkit` | WebKit bureau |
 | `npx playwright test --project=mobile` | Chromium tactile, 390 × 844 |
-| `npx playwright test` | Tous les projets installés |
+| `npx playwright test --project=chromium --project=mobile` | Les deux projets de la matrice CI dans un seul processus Playwright local |
+| `npx playwright test` | Les quatre projets configurés, avec les trois moteurs installés |
 | `npm run test:e2e:report` | Dernier rapport HTML |
 
 ## Architecture et isolation
 
-- `playwright.config.js` définit les quatre projets. Les fichiers sont parallélisables, sans nouvelle tentative automatique. Les délais sont de 45 s par test, 8 s par action, 12 s par navigation et 7 s par assertion par défaut.
+- `playwright.config.js` définit les quatre projets. Avec `fullyParallel: true`, les tests d’un même fichier peuvent aussi s’exécuter en parallèle. Chaque invocation utilise au maximum deux workers, sans nouvelle tentative automatique. En CI, `forbidOnly` interdit les tests exclusifs. Les trois projets de bureau excluent `mobile.spec.js`. Le projet mobile utilise Chromium avec écran tactile émulé et inclut ce fichier. Les délais sont de 45 s par test, 8 s par action, 12 s par navigation et 7 s par assertion par défaut.
 - `tests/e2e/fixtures/test.js` fournit les fixtures de serveur, de contexte navigateur et de données. Playwright crée une instance par test. L’écoute sur 127.0.0.1 et le port 0 donnent un port libre réservé par le système. La fixture attend listening et vérifie GET /api/check avec le code fictif. Elle ne réutilise aucun processus et ne prend aucune URL de déploiement en entrée.
 - Le stockage fileStore pointe vers un dossier repliques-e2e-* créé sous le répertoire temporaire système. Le bloc finally attend la fermeture du serveur et retire uniquement ce dossier. Une interruption brutale du processus peut empêcher ce nettoyage. Aucun accès aux pièces du répertoire .data n’est nécessaire. Le code de test est fourni par la fixture, sans lire TROUPE_CODE. Les contextes bloquent les requêtes vers une autre origine et les service workers. Les requêtes API de préparation ciblent le port attribué sans suivre de redirection.
 - Le scénario concurrent crée deux contextes aux stockages navigateur indépendants, connectés au même serveur temporaire. Ses deux corrections compatibles sont lancées ensemble via Promise.all. L’ordre précis d’arrivée sur disque reste variable. Les tests Node de tests/concurrency.js complètent cette vérification en synchronisant les lectures.
@@ -42,7 +43,7 @@ Sous Linux, pour installer également les bibliothèques système, utiliser `npx
 
 Dans `server/dev.js`, createDevServer accepte le magasin, le code et la fonction de mise en file. Importer le module n’ouvre plus de port. L’entrée directe de npm run dev conserve le stockage habituel et la synthèse locale. Le serveur utilise son port effectif pour construire l’URL interne. Cette extraction permet de tester le vrai serveur sans variables d’environnement persistantes ou copie du routage.
 
-Dans `public/js/repetition.js`, data-testid="ligne" rattache un texte à ses outils et à ses badges sans dépendre de la présentation. Le bouton courant expose aria-current="true", retiré du précédent. Cet état accessible permet aussi de vérifier la navigation et l’absence d’avancement sur un badge. Aucun changement de styles ou de règles de distribution.
+Dans `public/js/repetition.js`, data-testid="ligne" rattache un texte à ses outils et à ses badges sans dépendre de la présentation. Le bouton courant expose aria-current="true", retiré du précédent. Cet état accessible permet aussi de vérifier la navigation et l’absence d’avancement sur un badge.
 
 ### Simulation des médias
 
@@ -50,7 +51,7 @@ La route vocale locale /voix répond avec un état incomplet, dix voix manquante
 
 ## Matrice de couverture
 
-C = Chromium bureau, F = Firefox, W = WebKit, M = Chromium mobile émulé. V = état vocal simulé et micro refusé si sollicités. Les tests de défaut connu sont exécutés. Playwright compte une erreur attendue dans les résultats conformes à l’attente, même si le terminal affiche une croix.
+C = Chromium bureau, F = Firefox, W = WebKit, M = Chromium mobile émulé. V = état vocal simulé et micro refusé si sollicités. Les résultats intègrent les vérifications effectuées après les deux correctifs décrits ci-dessous.
 
 | ID | Fonctionnalité | Scénario | Navigateur | Statut | Simulation |
 |---|---|---|---|---|---|
@@ -60,8 +61,8 @@ C = Chromium bureau, F = Firefox, W = WebKit, M = Chromium mobile émulé. V = �
 | E2E-04 | Comédiens | Création, homonymes, renommage, couleur, retrait et attributions restantes | C F W M | Réussi | V |
 | E2E-05 | Distribution | Principal, suppléants, retrait, statistiques, total sans doublon | C F W M | Réussi | V |
 | E2E-06 | Répétition | Rôle, badge, refus du micro, navigation, pause, reprise et sortie | C F W M | Réussi | V |
-| E2E-06b | Qualité réduite | Démarrage sans voix, pause et disponibilité de Reprendre | C F W M | Échec attendu | V |
-| E2E-06c | Accès tactile | Toucher la fin de la pièce avec panneau de voix affiché | M | Échec attendu | V |
+| E2E-06b | Qualité réduite | Démarrage sans voix, pause et reprise effective | C F W M | Réussi | V |
+| E2E-06c | Accès tactile | Toucher la fin de la pièce avec panneau de voix affiché | M | Réussi | V |
 | E2E-07 | Remplacements | Priorités, scènes homonymes, duo, réinitialisations, focus et retour | C F W M | Réussi | V |
 | E2E-08 | Corrections | Deux modifications, rechargement, restauration sélective | C F W M | Réussi | V |
 | E2E-09 | Concurrence | Distribution et voix, corrections parallèles, HTTP 409, brouillon préservé | C F W M | Réussi | V, écriture de voix réelle |
@@ -69,7 +70,7 @@ C = Chromium bureau, F = Firefox, W = WebKit, M = Chromium mobile émulé. V = �
 
 ## Diagnostic
 
-Le terminal affiche le nom du projet et l’étape en défaut. Ouvrir le rapport dans playwright-report, puis le détail du test. Les captures et traces des échecs inattendus sont dans test-results. Playwright peut ne conserver que le contexte Markdown pour un échec attendu. Utiliser --trace on pour en garder la trace. Une nouvelle exécution peut remplacer ces fichiers. Pour conserver une trace d’une reproduction isolée, utiliser par exemple les commandes suivantes.
+Le terminal affiche le nom du projet et l’étape en défaut. Ouvrir le rapport dans playwright-report, puis le détail du test. Les captures et traces des échecs inattendus sont dans test-results. Une nouvelle exécution peut remplacer ces fichiers. Pour conserver une trace d’une reproduction isolée, utiliser par exemple les commandes suivantes.
 
 ```sh
 npm run test:e2e -- --grep "E2E-09 " --trace on
@@ -78,20 +79,44 @@ npx playwright show-trace chemin/vers/trace.zip
 
 Vérifier la chronologie des actions, le DOM avant et après le clic, les réponses HTTP et le contexte navigateur. Distinguer une cible cachée, une interaction non validée et un refus réel du serveur. Éviter les pauses arbitraires et les clics forcés.
 
-### Défauts reproduits, sans correction applicative
+## Campagne finale après BUG-01 et BUG-02 — 27 décembre 2026
 
-1. **E2E-06b.** Choisir LINA, sélectionner « Le port dort. », démarrer en qualité réduite avec les voix indisponibles, puis mettre en pause. Le bouton Reprendre est visible et désactivé. Dans repetition.js, prepare désactive le bouton principal en l’absence des sons attendus. La voie réduite démarre et la pause réaffiche ce bouton sans le réactiver. La reprise ordinaire est contrôlée séparément.
-2. **E2E-06c.** Dans le projet mobile, sélectionner LINA, attendre Réessayer puis descendre au bas du document. La réplique « Minuit déjà ? » entre dans le viewport, mais les commandes fixes de préparation interceptent le toucher. Le test utilise tap sans forcer le clic. Le parcours E2E-06 utilise le clavier et ne prouve donc pas l’accessibilité tactile.
+Le rapport local `playwright-report/index.html` de 18 h 49 (heure de Paris) confirme **45 tests réussis sur 45 en 72,9 s**. Les résultats détaillés indiquent une seule tentative et le statut `passed` pour chaque test. Aucun test ignoré, instable ou en échec. La recherche dans `tests/` confirme qu’aucune annotation `test.fail` ne subsiste.
 
-Les annotations test.fail interviennent après les contrôles de préparation. Une réussite inattendue du parcours annoté fait échouer la suite. Après correction, enlever l’annotation concernée et rejouer le test, puis la suite. Vérifier également la nature de l’erreur attendue dans la trace, car Playwright juge le statut du test et non le message exact.
+| Projet | Réussites | Contrôles de non-régression |
+|---|---:|---|
+| Chromium bureau | 11/11 | E2E-06b |
+| Firefox bureau | 11/11 | E2E-06b |
+| WebKit bureau | 11/11 | E2E-06b |
+| Chromium mobile émulé | 12/12 | E2E-06b et E2E-06c |
 
-## CI et limites
+La durée correspond à la campagne locale complète. La validation séparée `npm run validate` a également réussi avec 102 tests Node sur 102.
 
-Le job e2e dépend de validate dans .github/workflows/ci.yml, sans modification de la validation existante. Il installe avec npm ci, prépare Chromium et ses dépendances Linux, puis lance le projet. La matrice peut accueillir firefox et webkit. Timeout de 15 minutes, permissions contents: read, aucun secret de déploiement. Le rapport, les captures et les traces sont conservés sept jours dans playwright-chromium, y compris si les tests échouent. Pour l’ouvrir après téléchargement, décompresser puis lancer `npx playwright show-report chemin/vers/playwright-report`.
+### Correctifs vérifiés
+
+- **BUG-01 · E2E-06b** (`fa68b92`). Choisir LINA, sélectionner « Le port dort. », démarrer en qualité réduite, puis mettre en pause. Le bouton Reprendre doit être actif. Après activation, « À toi » et le bouton Pause doivent réapparaître.
+- **BUG-02 · E2E-06c** (`bd7c16b`). Sur mobile, choisir LINA, attendre Réessayer et descendre au bas du document. Toucher « Minuit déjà ? » doit sélectionner cette réplique. Le test utilise `tap` sans forcer le geste. Dans `public/js/repetition.js`, un `ResizeObserver` mesure la hauteur du panneau fixe et se déconnecte à la fermeture de la vue. Dans `public/style.css`, l’espace sous le texte suit cette hauteur avec une marge de 1 rem.
+
+## GitHub Actions — Chromium bureau et mobile en parallèle
+
+La matrice est définie dans `.github/workflows/ci.yml`. Les résultats de la campagne locale ci-dessus ne confirment pas une exécution sur GitHub Actions.
+
+Le workflow prévoit une exécution à chaque push, sur les demandes de fusion vers `main` ou `develop`, et sur déclenchement manuel. Le job `validate` lance `npm run validate`. Après sa réussite, `needs: validate` autorise les deux variantes de la matrice `project: [chromium, mobile]` à démarrer **en parallèle sur deux runners Ubuntu distincts**, selon les disponibilités. Avec `fail-fast: false`, un échec dans une variante laisse l’autre se terminer.
+
+| Variante | Commande | Tests prévus | Artefact |
+|---|---|---:|---|
+| Chromium bureau | `npx playwright test --project=chromium` | 11 | `playwright-chromium` |
+| Chromium mobile émulé | `npx playwright test --project=mobile` | 12 | `playwright-mobile` |
+
+Chaque variante utilise Node 20 et exécute `npm ci`, `npm run build` puis `npx playwright install --with-deps chromium`. Les deux projets partagent le même moteur. Chaque runner peut utiliser deux workers Playwright. Firefox et WebKit sont disponibles localement et restent hors de la matrice CI.
+
+La limite est de 15 minutes par job avec la permission `contents: read`. L’étape de publication utilise `if: always()` pour conserver sept jours les fichiers disponibles dans `playwright-report/` et `test-results/`, y compris en cas d’échec. Après téléchargement et décompression de l’artefact concerné, ouvrir le rapport avec `npx playwright show-report chemin/vers/playwright-report`.
+
+## Limites de couverture
 
 Restent à couvrir les fichiers TXT, DOCX et PDF réels, l’OCR, le presse-papiers système (le test manuel utilise fill), le micro autorisé, la reconnaissance, l’enregistrement, le souffleur, la synthèse ONNX et ses caches, les pannes réseau et les appareils physiques. Les mesures de performance, Netlify Functions et Blobs distants ne font pas partie de cette recette. Le succès local des projets ne certifie pas Safari, iOS, Android ou le service GitHub Actions.
 
-## Campagne locale du 27 décembre 2026
+## Campagne initiale du 27 décembre 2026, avant les correctifs
 
 Sur la branche test/end-to-end, les validations avant et après intégration ont réussi avec 102 tests Node, sans échec ni test ignoré. Les onze scénarios Chromium bureau ont aussi été exécutés individuellement dans l’ordre inverse des identifiants. Le cas tactile a été reproduit séparément dans le projet mobile. Aucun retry automatique.
 
