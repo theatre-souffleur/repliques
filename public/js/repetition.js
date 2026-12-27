@@ -344,7 +344,7 @@ export async function rehearsalView({
   const lignes = items.map(i => {
     const btn = h('button', { class: `item ${i.type}`, onclick: () => { if (running()) engine.start(i.n); else { select(i.n); watch.from = i.n; prepare(); } } });
     fill(i, btn);
-    const wrap = h('div', { class: 'ligne' }, btn);
+    const wrap = h('div', { class: 'ligne', 'data-testid': 'ligne' }, btn);
     if (i.type === 'replique') {
 
       const badgeContainer = h('div', {
@@ -449,9 +449,11 @@ export async function rehearsalView({
   function select(n) {
     if (n === shown) return;
     progress = 0; paint();
+    rows[shown]?.removeAttribute('aria-current');
     rows[shown]?.classList.remove('actuel', 'vu');
     shown = n; heard = ''; engine.index = n;
     rows.forEach((x, k) => x.classList.toggle('passe', k < n));
+    rows[n]?.setAttribute('aria-current', 'true');
     rows[n]?.classList.add('actuel');
     lignes[n]?.scrollIntoView({ block: 'center', behavior: begun ? 'smooth' : 'auto' });
   }
