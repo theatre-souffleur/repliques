@@ -8,7 +8,10 @@
     "modele": "node -e \"import('./server/modele.js').then(m => m.ensureModel('.data/modele')).then(() => console.log('Modèle prêt dans .data/modele'))\"",
     "prepare-ocr": "node scripts/prepare-ocr.js",
     "predev": "npm run prepare-ocr",
-    "build": "npm run prepare-ocr"
+    "build": "npm run prepare-ocr",
+    "check:syntax": "node scripts/check-syntax.js",
+    "prebuild": "npm run check:syntax",
+    "validate": "npm run build && npm test"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
