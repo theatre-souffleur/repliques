@@ -6,3 +6,8 @@ node_modules/
 
 # Bibliothèques PDF et OCR générées
 public/vendor/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/

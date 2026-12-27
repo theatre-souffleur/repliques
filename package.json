@@ -11,7 +11,11 @@
     "build": "npm run prepare-ocr",
     "check:syntax": "node scripts/check-syntax.js",
     "prebuild": "npm run check:syntax",
-    "validate": "npm run build && npm test"
+    "validate": "npm run build && npm test",
+    "test:e2e": "playwright test --project=chromium",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --project=chromium --headed",
+    "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
@@ -21,5 +25,8 @@
     "pdfjs-dist": "^4.10.38",
     "tesseract.js": "^6.0.1"
   },
-  "license": "AGPL-3.0-or-later"
+  "license": "AGPL-3.0-or-later",
+  "devDependencies": {
+    "@playwright/test": "1.59.1"
+  }
 }
