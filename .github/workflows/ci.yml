@@ -44,7 +44,7 @@ jobs:
       - name: Validate application
         run: npm run validate
 
-   e2e:
+  e2e:
     name: E2E (${{ matrix.project }})
     needs: validate
     runs-on: ubuntu-latest
