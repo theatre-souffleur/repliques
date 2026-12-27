@@ -1,3 +1,4 @@
+import { checkConcurrentWrites } from './concurrency.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -294,4 +295,27 @@ test('Distribution multiple conservée, validée puis effacée', async () => {
 
   assert.deepEqual(final.alternates, {});
   assert.deepEqual(final.assignments, options.assignments);
+});
+
+test('écritures simultanées, conflits et suppression sur disque', () => checkConcurrentWrites(store));
+
+test('options invalides et corrections trop volumineuses refusées sans modifier la pièce', async () => {
+  const p = await (await call('POST', 'plays', { title: 'Essai', text: 'LUCE.- Oui.' })).json();
+  const path = 'plays/' + p.id;
+  for (const options of [{ ignore: {} }, { merge: [] }, { voices: { luce: { v: 42 } } }, { assignments: null }]) {
+    assert.equal((await call('PUT', path, { ...p, options })).status, 400);
+  }
+  assert.equal((await call('PATCH', path + '/texte', { n: 0, from: 'Oui.', to: 'x'.repeat(100001) })).status, 413);
+  assert.deepEqual(await (await call('GET', path)).json(), p);
+});
+
+test('une ancienne pièce sans index reste visible et modifiable', async () => {
+  const id = crypto.randomUUID();
+  const old = { id, title: 'Ancienne', text: 'LUCE.- Oui.', options: {} };
+  await store.set('pieces/' + id, new TextEncoder().encode(JSON.stringify(old)));
+  const list = await (await call('GET', 'plays')).json();
+  assert.ok(list.some(p => p.id === id && p.title === old.title));
+  const result = await call('PATCH', 'plays/' + id, { before: {}, changes: { names: { luce: 'Lucie' } } });
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).options.names.luce, 'Lucie');
 });

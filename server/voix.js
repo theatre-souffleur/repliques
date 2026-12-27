@@ -18,9 +18,14 @@ async function spent(store) {
 
 /** Lance la génération si besoin et dit où elle en est. */
 export async function requestVoices({ store, id, play, from = 0, enqueue }) {
-  const lines = planLines(play), todo = missing(lines, await audioKeys(store, id), await failures(store, id));
+  const lines = planLines(play);
+  const have = await audioKeys(store, id);
+  const failed = await failures(store, id);
+  const todo = missing(lines, have, failed);
+  const unavailable = lines.filter(l => failed.has(l.key) && !have.has(l.key) && !have.has(l.own)).length;
   const info = { total: lines.length, manquantes: todo.length, secondes: Math.round(todo.reduce((s, l) => s + l.text.length * 0.065, 0)) };
-  if (!todo.length) return { etat: 'pret', ...info };
+  info.manquantes += unavailable;
+  if (!todo.length) return { etat: unavailable ? 'incomplet' : 'pret', ...info };
   await store.set(`travail/${id}/depuis`, enc({ n: +from || 0 }));
   const beats = await Promise.all((await store.list(`travail/${id}/w/`)).map(async b => dec(await store.get(b.key))?.t || 0));
   if (beats.some(t => Date.now() - t < FRESH)) return { etat: 'encours', ...info };
@@ -30,7 +35,17 @@ export async function requestVoices({ store, id, play, from = 0, enqueue }) {
   }
   const of = Math.min(WORKERS, Math.ceil(todo.length / 8));
   for (let shard = 0; shard < of; shard++) await store.set(`travail/${id}/w/${shard}`, enc({ t: Date.now() + 60_000 })); // le temps de charger le modèle
-  await Promise.all(Array.from({ length: of }, (_, shard) => enqueue({ id, shard, of })));
+  const queued = await Promise.allSettled(Array.from({ length: of }, async (_, shard) => {
+    try {
+      await enqueue({ id, shard, of });
+    } catch (error) {
+      await store.del(`travail/${id}/w/${shard}`);
+      throw error;
+    }
+  }));
+  if (queued.some(job => job.status === 'rejected')) {
+    return { ...info, etat: 'erreur', erreur: 'Lancement des voix impossible. Nouvelle tentative automatique.' };
+  }
   return { etat: 'encours', ...info };
 }
 

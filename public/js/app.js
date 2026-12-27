@@ -11,12 +11,21 @@ import { characterEditor } from './characters.js';
 import { distributionEditor } from './distribution.js';
 
 const root = document.getElementById('app');
-let leave = null, drawing = 0;
+let navigation;
+function currentPage() {
+  const page = navigation;
+  return () => {
+    if (page !== navigation) throw new DOMException('Navigation terminée', 'AbortError');
+  };
+}
 const roleKey = id => 'role:' + id;
 const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
 
 async function open(id) {
-  const play = await api.play(id), parsed = parsePlay(play.text, play.options);
+  const check = currentPage();
+  const play = await api.play(id);
+  check();
+  const parsed = parsePlay(play.text, play.options);
   let role = localStorage.getItem(roleKey(id));
   if (role && !parsed.characters.some(c => c.id === role)) { localStorage.removeItem(roleKey(id)); role = null; }
   localStorage.setItem('piece', id);
@@ -44,7 +53,9 @@ function pageCode(message) {
 }
 /** Première visite : on ajoute un texte. Ensuite : on retombe sur sa pièce. */
 async function pageStart() {
+  const check = currentPage();
   const plays = await api.plays(), last = plays.find(p => p.id === localStorage.getItem('piece')) || (plays.length === 1 ? plays[0] : null);
+  check();
   if (last) { history.replaceState(null, '', `#/piece/${last.id}`); return pagePlay(last.id); }
   return plays.length ? listPlays(plays) : pageAdd();
 }
@@ -98,6 +109,7 @@ function pageAdd() {
       return review.querySelector('h2').focus();
     }
 
+    const creationId = crypto.randomUUID();
     const editor = characterEditor(
 
       raw,
@@ -118,6 +130,7 @@ function pageAdd() {
         }
 
         const made = await api.create({
+          creationId,
           title: parsed.title || fileName,
           text: raw,
           options
@@ -249,7 +262,8 @@ preview.hidden = true;
 /* ---------- La pièce ---------- */
 async function pagePlay(id) {
   const { play, parsed, role: saved, nameOf } = await open(id);
-  let role = saved, watch = null;
+  const page = navigation;
+  let role = saved, watch = null, savingVoice = false;
   const scenes = scenesOf(parsed.items), last = +localStorage.getItem('position:' + id) || 0;
   let from = last && last < parsed.items.length ? last : 0;
   const status = h('p', { class: 'doux', role: 'status' }, 'Vérification des voix…');
@@ -259,6 +273,7 @@ async function pagePlay(id) {
     watch?.close();
     watch = new VoiceWatch(id, from, s => {
       status.textContent = s.erreur ? s.erreur : s.etat === 'pret' ? 'Toutes les voix sont prêtes.'
+        : s.etat === 'incomplet' ? 'Certaines voix sont indisponibles. Vous pouvez commencer en qualité réduite.'
         : s.etat === 'limite' ? `Voix prêtes : ${s.total - s.manquantes} sur ${s.total}. La limite gratuite du mois est atteinte.`
           : `Voix prêtes : ${s.total - s.manquantes} sur ${s.total}. Le reste dans ${duration(s.attente)}. Il est possible de commencer avant.`;
     });
@@ -270,16 +285,25 @@ async function pagePlay(id) {
       return h('div', { class: `carte-role${c.id === role ? ' choisi' : ''}` },
         h('button', { class: 'nom-role', 'aria-pressed': String(c.id === role), onclick: () => { role = c.id; localStorage.setItem(roleKey(id), role); draw(); } }, c.name, h('small', {}, c.id === role ? 'Mon rôle' : plural(c.count, 'réplique'))),
         h('button', { class: 'sexe', 'aria-label': `${c.name} : voix ${f ? 'de femme' : 'd’homme'}. Changer.`, onclick: async () => {
-          const before = play.options.voices;
-          play.options.voices = toggleVoice(parsed.characters, before, c.id); draw();
-          try { await api.update(id, play); follow(); } catch (e) { play.options.voices = before; draw(); notice(e.message); }
+          if (savingVoice) return;
+          savingVoice = true;
+          try {
+            const voices = toggleVoice(parsed.characters, play.options.voices, c.id);
+            await api.updateOptions(id, play.options, { voices });
+            play.options.voices = voices;
+            if (page === navigation) { draw(); follow(); }
+          } catch (e) {
+            if (page === navigation) notice(e.message);
+          } finally {
+            savingVoice = false;
+          }
         } }, f ? 'Femme' : 'Homme'));
     }));
     startButton.disabled = !role;
     startButton.textContent = role ? `Commencer avec ${nameOf(role)}` : 'Choisir son rôle pour commencer';
   };
   draw(); follow();
-  leave = () => watch?.close();
+  page.close = () => watch?.close();
   const start = choice('depart', 'Point de départ', [...(last && from ? [[String(last), 'Là où la répétition s’est arrêtée']] : []), ['0', 'Début de la pièce'], ...scenes.filter(s => s.n).map(s => [String(s.n), s.label])], String(from), v => { from = +v; if (watch) watch.from = from; });
   return [head(play.title, back('#/pieces', 'Pièces'), inviteButton()),
     // Accès à la distribution des rôles
@@ -339,27 +363,8 @@ async function pageDistribution(id) {
     // Sauvegarde de la distribution
     async draft => {
 
-      // Récupération de la dernière version de la pièce
-      // pour préserver les autres modifications
-      const latest = await api.play(id);
-
-      await api.update(id, {
-
-        ...latest,
-
-        options: {
-
-          // Conservation des options existantes
-          ...latest.options,
-
-          // Mise à jour des comédiens
-          actors: draft.actors,
-
-          // Mise à jour des attributions
-          assignments: draft.assignments,
-          alternates: draft.alternates
-        }
-      });
+      const { actors, assignments, alternates } = draft;
+      await api.updateOptions(id, play.options, { actors, assignments, alternates });
 
       // Notification de confirmation
       notice('Distribution enregistrée.');
@@ -412,10 +417,8 @@ async function pageCast(id) {
     async options => {
 
       // Sauvegarder les modifications
-      await api.update(id, {
-        ...play,
-        options
-      });
+      const { names, ignore, merge } = options;
+      await api.updateOptions(id, play.options, { names, ignore, merge });
 
       // Retour à la fiche de la pièce
       go(`/piece/${id}`);
@@ -460,26 +463,22 @@ async function pageRehearse(id, start, auto) {
   const { play, parsed, role, nameOf } = await open(id);
   if (!role) { go(`/piece/${id}`); return []; }
   if (auto) history.replaceState(null, '', `#/repeter/${id}/${start}`); // un rechargement ne relance pas la lecture
-const r = await rehearsalView({
-  id,
-  parsed,
-  role,
-  roleName: nameOf(role),
-  voices: assignVoices(
-    parsed.characters,
-    play.options.voices
-  ),
-  actors: play.options.actors ?? [],
-  assignments: play.options.assignments ?? {},
-  alternates: play.options.alternates ?? {},
-  start,
-  auto: !!auto
-});  leave = () => r.close();
+  const page = navigation;
+  const r = await rehearsalView({
+    id, parsed, role, roleName: nameOf(role),
+    voices: assignVoices(parsed.characters, play.options.voices),
+    actors: play.options.actors ?? [],
+    assignments: play.options.assignments ?? {},
+    alternates: play.options.alternates ?? {},
+    start, auto: !!auto, signal: page.signal
+  });
+  page.close = () => r.close();
   return r.view;
 }
 
 /* ---------- Enregistrement de sa propre voix ---------- */
 async function pageRecord(id, who) {
+  const page = navigation;
   const { parsed, role, nameOf } = await open(id), chosen = who && nameOf(who) ? who : role, top = head('Enregistrer ma voix', back(`#/piece/${id}`));
   const select = choice('qui', 'Personnage', [...(chosen ? [] : [['', 'Choisir un personnage']]), ...parsed.characters.map(c => [c.id, c.name])], chosen || '', v => v && go(`/enregistrer/${id}/${v}`));
   const intro = h('p', {}, 'Facultatif. Lire ses répliques une par une : la troupe entendra cette voix à la place de la voix artificielle. Les enregistrements sont gardés dans l’espace en ligne de la troupe.');
@@ -488,9 +487,16 @@ async function pageRecord(id, who) {
 
   const done = new Map((await api.audioList(id)).filter(a => a.key.startsWith('voix/')).map(a => [a.key, a.v])), seen = new Set();
   const lines = parsed.items.filter(i => i.type === 'replique' && i.speakers.includes(chosen) && spokenText(i.text) && !seen.has(lineKey(i)) && seen.add(lineKey(i)));
+  if (!lines.length) return [top, intro, ...select, h('p', {}, 'Aucune réplique à enregistrer pour ce rôle.')];
   const keyOf = i => 'voix/' + lineKey(i);
   let at = Math.max(0, lines.findIndex(i => !done.has(keyOf(i)))), phase = 'repos', rec = null, sound = null;
-  const box = h('div'), hush = () => { sound?.pause(); sound = null; };
+  const box = h('div');
+  const hush = () => {
+    if (!sound) return;
+    sound.pause();
+    URL.revokeObjectURL(sound.src);
+    sound = null;
+  };
   const move = d => { hush(); at += d; draw(); };
   const draw = () => {
     const i = lines[at], has = done.has(keyOf(i)), busy = phase !== 'repos', cue = parsed.items.slice(0, i.n).reverse().find(x => x.type === 'replique');
@@ -505,12 +511,17 @@ async function pageRecord(id, who) {
         h('button', { disabled: busy || at === 0, onclick: () => move(-1) }, 'Précédente'),
         h('button', { disabled: busy || at >= lines.length - 1, onclick: () => move(1) }, 'Suivante')),
       has ? h('div', { class: 'rangee' },
-        h('button', { disabled: busy, onclick: act(async () => { hush(); sound = new Audio(URL.createObjectURL(new Blob([await api.audio(id, keyOf(i), done.get(keyOf(i)))]))); await sound.play(); }) }, 'Réécouter'),
+        h('button', { disabled: busy, onclick: act(async () => { hush();
+          const data = await api.audio(id, keyOf(i), done.get(keyOf(i)));
+          if (page !== navigation || lines[at] !== i) return;
+          sound = new Audio(URL.createObjectURL(new Blob([data])));
+          await sound.play(); }) }, 'Réécouter'),
         h('button', { class: 'danger', disabled: busy, onclick: act(async () => { hush(); await api.removeAudio(id, keyOf(i)); done.delete(keyOf(i)); draw(); }) }, 'Supprimer cet enregistrement')) : '');
   };
   const record = async () => {
     hush();
     rec = await startRecording(pref('micro', ''));
+    if (page !== navigation) return rec.cancel();
     phase = 'encours'; draw();
   };
   const stop = async () => {
@@ -523,7 +534,7 @@ async function pageRecord(id, who) {
       if (at < lines.length - 1) at++; else notice('Dernière réplique enregistrée.');
     } finally { phase = 'repos'; draw(); }
   };
-  leave = () => { rec?.cancel(); hush(); };
+  page.close = () => { rec?.cancel(); hush(); };
   draw();
   return [top, intro, ...select, box];
 }
@@ -547,19 +558,21 @@ const routes = {  '': pageStart,
 async function render() {
   const invite = /^#code=(.+)$/.exec(location.hash);
   if (invite) { setCode(decodeURIComponent(invite[1])); history.replaceState(null, '', location.pathname + '#/'); }
-  const n = ++drawing;
-  leave?.(); leave = null;
+  navigation?.abort();
+  navigation?.close?.();
+  const page = navigation = new AbortController();
   globalThis.speechSynthesis?.cancel();
   const [name, ...args] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   let view;
   try {
     view = getCode() ? await (routes[name] || pageStart)(...args) : pageCode();
   } catch (e) {
+    if (page !== navigation) return;
     if (e.status === 404) localStorage.removeItem('piece');
     view = e.status === 401 ? (setCode(''), pageCode('Ce code de troupe n’est pas reconnu. Demander un nouveau lien d’invitation.'))
       : [head('Répliques', back('#/pieces', 'Pièces')), h('p', { class: 'alerte' }, e.message), h('button', { onclick: render }, 'Réessayer')];
   }
-  if (n !== drawing) return;
+  if (page !== navigation) { page.close?.(); return; }
   root.replaceChildren(...view.flat().filter(Boolean));
   if (name !== 'repeter') scrollTo(0, 0);
 }

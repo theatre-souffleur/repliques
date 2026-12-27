@@ -13,6 +13,7 @@ export class Listener {
     if (this.mode === 'voix' && !canRecognize) this.mode = 'silence';
     this.onNotice = onNotice;
     this.levels = [];
+    this.micGeneration = 0;
   }
   /** Demande le micro une fois, au lancement, pour que le refus éventuel soit visible tout de suite. */
   async prepare() {
@@ -21,7 +22,7 @@ export class Listener {
       if (this.mode === 'silence' || !ANDROID) { await this.openMic(); await this.ctx.resume(); return; }
       const s = await navigator.mediaDevices.getUserMedia({ audio: true });
       s.getTracks().forEach(t => t.stop()); // la reconnaissance ouvre ensuite le micro elle-même
-    } catch { this.mode = 'toucher'; this.onNotice(DENIED); }
+    } catch (e) { if (e.name !== 'AbortError') { this.mode = 'toucher'; this.onNotice(DENIED); } }
   }
   async listen(item, { signal, onProgress, said = 0 }) {
     if (this.mode === 'voix' && await this.byVoice(item, signal, onProgress, said)) return;
@@ -110,7 +111,13 @@ export class Listener {
 
   async openMic() {
     if (this.stream?.active) return;
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { ...(this.device ? { deviceId: { ideal: this.device } } : {}), echoCancellation: true, noiseSuppression: false, autoGainControl: true } });
+    const generation = this.micGeneration;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...(this.device ? { deviceId: { ideal: this.device } } : {}), echoCancellation: true, noiseSuppression: false, autoGainControl: true } });
+    if (generation !== this.micGeneration) {
+      stream.getTracks().forEach(t => t.stop());
+      throw new DOMException('Écoute annulée', 'AbortError');
+    }
+    this.stream = stream;
     this.ctx = new AudioContext();
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 1024;
@@ -150,5 +157,5 @@ export class Listener {
     }, 50);
     return () => clearInterval(t);
   }
-  close() { this.stream?.getTracks().forEach(t => t.stop()); this.ctx?.close(); this.stream = this.ctx = this.analyser = null; }
+  close() { this.micGeneration++; this.stream?.getTracks().forEach(t => t.stop()); this.ctx?.close(); this.stream = this.ctx = this.analyser = null; }
 }

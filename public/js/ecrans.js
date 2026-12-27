@@ -67,14 +67,16 @@ export class VoiceWatch {
     s.attente = s.secondes / rate + (gone > 20 ? 0 : 45);
     this.state = s;
     await this.onchange(s);
-    if (!this.closed && s.etat !== 'pret') this.timer = setTimeout(() => this.tick(), s.etat === 'limite' ? 60_000 : 6000);
+    if (!this.closed && !['pret', 'incomplet'].includes(s.etat)) this.timer = setTimeout(() => this.tick(), s.etat === 'limite' ? 60_000 : 6000);
   }
   close() { this.closed = true; clearTimeout(this.timer); }
 }
 /** Pourquoi une voix manque, et quand elle sera là. */
 export function whyMissing(s) {
+  if (s?.etat === 'incomplet') return 'Une voix est indisponible pendant 24 h. Utilisez la qualité réduite pour continuer.';
+  if (s?.etat === 'erreur') return s.erreur;
   if (!s || s.erreur) return `Raison : connexion au serveur impossible. ${s?.erreur || ''}`;
   if (s.etat === 'limite') return `Raison : la limite gratuite du mois est atteinte. La préparation reprendra le ${new Date(s.reprise).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }).replace(/^1 /, '1er ')}.`;
-  if (s.etat === 'pret') return 'Raison : cette réplique n’a pas pu être préparée. Elle sera retentée demain.';
+  if (s.etat === 'pret') return 'Le son est absent sur cet appareil. Réessayez ou utilisez la qualité réduite.';
   return `Raison : la répétition va plus vite que la préparation des voix. Il reste ${s.manquantes} répliques, prêtes dans ${duration(s.attente)}.`;
 }

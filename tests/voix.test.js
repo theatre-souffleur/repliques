@@ -59,10 +59,20 @@ test('une réplique impossible à dire n’arrête pas les autres et n’est pas
   assert.equal(await work({ id, shard: 0, of: 1, store, tts, toMp3: () => new Uint8Array([1]) }), false);
   console.error = log;
   assert.equal((await store.list(`audio/${id}/`)).length, planLines(play).length - 1);
-  assert.equal((await requestVoices({ store, id, play, enqueue: () => assert.fail('relance') })).etat, 'pret');
+  assert.equal((await requestVoices({ store, id, play, enqueue: () => assert.fail('relance') })).etat, 'incomplet');
 });
 test('stockage en ligne : seuls les octets du son sont envoyés', async () => {
   let sent; const { blobStore } = await import('../server/stores.js');
   await blobStore({ set: async (k, v) => { sent = v; } }).set('a', Buffer.concat([Buffer.from([1, 2]), Buffer.from([3])]));
   assert.deepEqual([...new Uint8Array(sent)], [1, 2, 3]);
+});
+
+test('une file indisponible ne bloque pas la prochaine tentative', async () => {
+  const store = fileStore(mkdtempSync(join(tmpdir(), 'voix-')));
+  const args = { store, id: crypto.randomUUID(), play: { text: 'LUCE.- Oui.', options: {} } };
+  const failed = await requestVoices({ ...args, enqueue: async () => { throw new Error('indisponible'); } });
+  assert.equal(failed.etat, 'erreur');
+  let queued = false;
+  await requestVoices({ ...args, enqueue: async () => { queued = true; } });
+  assert.equal(queued, true);
 });

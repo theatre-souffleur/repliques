@@ -2,7 +2,7 @@
 
 Application web pour répéter un rôle de théâtre : elle dit les répliques des autres personnages avec des voix artificielles, écoute la sienne et enchaîne quand elle est finie.
 
-- Texte en .docx, .txt ou collé ; personnages, actes, scènes et didascalies reconnus automatiquement.
+- Texte en .docx, .txt, PDF ou collé ; personnages, actes, scènes et didascalies reconnus automatiquement.
 - Une voix par personnage, choisie d'après le prénom (un clic pour passer d'homme à femme).
 - Fin de réplique détectée par la reconnaissance vocale du navigateur, ou à défaut par le silence.
 - Souffleur, répliques floutées, reprise là où l’on s’est arrêté.
@@ -11,6 +11,16 @@ Application web pour répéter un rôle de théâtre : elle dit les répliques d
 - Partagée par une troupe grâce à un lien d'invitation, sans compte.
 
 Testée surtout dans Firefox et Chrome, sur Windows et Android.
+
+## Préparer une répétition
+
+Dans « Ajouter une pièce », vérifier le texte extrait, en particulier après la reconnaissance optique d’un PDF scanné. Contrôler ensuite les personnages avant de créer la pièce.
+
+Dans « Distribution », sélectionner un ou plusieurs comédiens par personnage. L’étoile indique le principal. Un rôle partagé ne compte qu’une fois dans le total de la pièce. Les statistiques de chaque comédien incluent toutes les répliques qu’il peut avoir à apprendre. Enregistrer pour partager la distribution avec la troupe.
+
+En répétition, le bouton ▾ permet de changer de comédien pour une réplique, une scène si elle est identifiée, ou toute la session. La réplique a priorité sur la scène, puis sur la session. Réinitialiser le périmètre choisi pour retirer un remplacement. Ces choix disparaissent en quittant ou en rechargeant la répétition. Ils modifient les badges, sans changer le personnage écouté ni les enregistrements.
+
+Les changements de voix, de personnages, de distribution et de texte sont partagés. Si deux appareils modifient le même réglage, garder une copie du brouillon avant de recharger la pièce et de rapprocher les modifications. Si une voix est indisponible, la qualité réduite utilise la synthèse de l’appareil.
 
 ## Essayer sur son ordinateur
 

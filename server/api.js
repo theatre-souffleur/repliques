@@ -1,4 +1,5 @@
 // Service partagé par Netlify et le serveur local. Le stockage est fourni par l'appelant.
+import { isDeepStrictEqual } from 'node:util';
 import { createHash, timingSafeEqual, randomUUID } from 'node:crypto';
 import { requestVoices } from './voix.js';
 import { palette } from '../public/js/actors.js';
@@ -13,8 +14,42 @@ const ID = /^[0-9a-f-]{36}$/, KEY = /^[a-z0-9]{6,40}$/, KIND = /^(voix|synthese)
 
 async function readLimited(req, max) {
   if (+req.headers.get('content-length') > max) return null;
-  const b = await req.arrayBuffer();
-  return b.byteLength > max ? null : b;
+  if (!req.body) return Buffer.alloc(0);
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req.body) {
+    size += chunk.byteLength;
+    if (size > max) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, size);
+}
+
+async function readJson(req, limit) {
+  const raw = await readLimited(req, limit);
+  if (!raw) return { error: fail(413, 'Demande trop volumineuse.') };
+  try {
+    return { value: decode(raw) };
+  } catch {
+    return { error: fail(400, 'Demande illisible.') };
+  }
+}
+
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const conflict = () => fail(409, 'Modification concurrente. Copiez vos changements puis rechargez la pièce.');
+const missing = () => fail(404, 'Pièce introuvable.');
+
+// Réappliquer uniquement les mutations compatibles après une écriture concurrente.
+async function updatePlay(store, id, snapshot, transform) {
+  const key = `pieces/${id}`;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (!snapshot) return missing();
+    const next = transform(decode(snapshot.data));
+    if (next instanceof Response) return next;
+    if (await store.replace(key, snapshot, encode(next), { title: next.title })) return json(next);
+    snapshot = await store.get(key);
+  }
+  return conflict();
 }
 
 export async function handle(req, { store, code, enqueue }) {
@@ -28,17 +63,38 @@ export async function handle(req, { store, code, enqueue }) {
 
   if (path.length === 1) {
     if (m === 'GET') {
-      const list = await Promise.all((await store.list('titres/')).map(async b => {
-        const r = await store.get(b.key);
-        return r && decode(r.data);
+      // Le titre et le texte sont écrits ensemble. Les anciennes pièces sans
+      // métadonnées restent lisibles, même si leur ancien index est incomplet.
+      const list = await Promise.all((await store.list('pieces/')).map(async ({ key }) => {
+        const title = await store.title?.(key);
+        if (title) return { id: key.slice('pieces/'.length), title };
+        const r = await store.get(key);
+        if (!r) return null;
+        const piece = decode(r.data);
+        return { id: piece.id, title: piece.title };
       }));
       return json(list.filter(Boolean).sort((a, b) => a.title.localeCompare(b.title, 'fr')));
     }
     if (m === 'POST') {
-      const body = await readPlay(req);
+      const { value, error } = await readJson(req, MAX_TEXT);
+      if (error) return error;
+      const body = validatePlay(value);
       if (body.error) return body.error;
-      if ((await store.list('titres/')).length >= MAX_PLAYS) return fail(409, 'Trop de pièces enregistrées. En supprimer une avant d’en ajouter.');
-      return json(await save(store, randomUUID(), body), 201);
+      // Réutiliser la même clé si la réponse de création a été perdue.
+      const id = value.creationId ?? randomUUID();
+      if (typeof id !== 'string' || !ID.test(id)) return fail(400, 'Identifiant de création invalide.');
+      const key = `pieces/${id}`;
+      const pieces = await store.list('pieces/');
+      if (pieces.length >= MAX_PLAYS && !pieces.some(b => b.key === key)) {
+        return fail(409, 'Trop de pièces enregistrées. En supprimer une avant d’en ajouter.');
+      }
+      const piece = { id, revision: randomUUID(), ...body };
+      if (await store.create(key, encode(piece), { title: piece.title })) return json(piece, 201);
+      const existing = await store.get(key);
+      if (!existing) return conflict();
+      const saved = decode(existing.data);
+      const { title, text, options } = saved;
+      return isDeepStrictEqual(body, { title, text, options }) ? json(saved) : conflict();
     }
     return fail(405, 'Action impossible.');
   }
@@ -50,12 +106,34 @@ export async function handle(req, { store, code, enqueue }) {
 
   if (path.length === 2) {
     if (m === 'GET') return json(decode(play.data));
-    if (m === 'PUT') {
-      const previous = decode(play.data).options || {};
-      const body = await readPlay(req, previous);
-      if (body.error) return body.error;
-      body.options.edits = previous.edits || {}; // Les corrections passent par /texte.
-      return json(await save(store, id, body));
+    if (m === 'PUT' || m === 'PATCH') {
+      const { value, error } = await readJson(req, MAX_TEXT);
+      if (error) return error;
+      if (!record(value)) return fail(400, 'Demande illisible.');
+      const initial = decode(play.data);
+      return updatePlay(store, id, play, current => {
+        const previous = current.options || {};
+        let input = value;
+        if (m === 'PATCH') {
+          const { before, changes } = value;
+          if (!record(before) || !record(changes)) return fail(400, 'Options invalides.');
+          for (const field of Object.keys(changes)) {
+            if (!['voices', 'names', 'ignore', 'merge', 'actors', 'assignments', 'alternates'].includes(field)) {
+              return fail(400, 'Option inconnue.');
+            }
+            if (!isDeepStrictEqual(previous[field], before[field]) &&
+                !isDeepStrictEqual(previous[field], changes[field])) return conflict();
+          }
+          input = { ...current, options: changes };
+        } else if ((value.id && value.revision !== current.revision) ||
+                   (value.revision ?? initial.revision) !== current.revision) {
+          return conflict();
+        }
+        const body = validatePlay(input, previous);
+        if (body.error) return body.error;
+        body.options.edits = previous.edits || {};
+        return { id, revision: randomUUID(), ...body };
+      });
     }
     if (m === 'DELETE') {
       await store.del(`pieces/${id}`); // d'abord la pièce : les travailleurs s'arrêtent
@@ -71,17 +149,28 @@ export async function handle(req, { store, code, enqueue }) {
 
   // Correction d'une ligne : lue et réécrite ici, pour ne pas écraser celles des autres.
   if (path[2] === 'texte' && path.length === 3 && m === 'PATCH') {
-    const b = await req.json().catch(() => null), n = b?.n;
-    if (!Number.isInteger(n) || n < 0 || n > 1e6 || typeof b.from !== 'string' || b.from.length > MAX_LINE) return fail(400, 'Demande illisible.');
-    const to = typeof b.to === 'string' ? b.to.replace(/\s+/g, ' ').trim().slice(0, MAX_LINE) : '';
-    const current = decode(play.data), edits = { ...current.options?.edits };
-    if (to && to !== b.from) edits[n] = { from: b.from, to }; else delete edits[n];
-    if (Object.keys(edits).length > MAX_EDITS) return fail(409, 'Trop de corrections sur cette pièce.');
-    return json(await save(store, id, { title: current.title, text: current.text, options: { ...current.options, edits } }));
+    const { value: b, error } = await readJson(req, 100_000);
+    if (error) return error;
+    const n = b?.n;
+    if (!Number.isInteger(n) || n < 0 || n > 1e6 || typeof b.from !== 'string' ||
+        b.from.length > MAX_LINE || (b.to !== null && typeof b.to !== 'string')) {
+      return fail(400, 'Demande illisible.');
+    }
+    const to = (b.to || '').replace(/\s+/g, ' ').trim().slice(0, MAX_LINE);
+    const initial = decode(play.data);
+    const expected = b.expected ?? initial.options?.edits?.[n]?.to ?? b.from;
+    return updatePlay(store, id, play, current => {
+      const edits = { ...current.options?.edits };
+      if (current.text !== initial.text || (edits[n]?.to ?? b.from) !== expected) return conflict();
+      if (to && to !== b.from) edits[n] = { from: b.from, to }; else delete edits[n];
+      if (Object.keys(edits).length > MAX_EDITS) return fail(409, 'Trop de corrections sur cette pièce.');
+      return { ...current, options: { ...current.options, edits } };
+    });
   }
   if (path[2] === 'voix' && path.length === 3 && m === 'POST') {
-    const body = await req.json().catch(() => ({}));
-    return json(await requestVoices({ store, id, play: decode(play.data), from: body.depuis, enqueue }));
+    const { value: body, error } = await readJson(req, 4096);
+    if (error) return error;
+    return json(await requestVoices({ store, id, play: decode(play.data), from: body?.depuis, enqueue }));
   }
   if (path[2] !== 'audio') return fail(404, 'Adresse inconnue.');
   if (path.length === 3 && m === 'GET') {
@@ -109,23 +198,24 @@ export async function handle(req, { store, code, enqueue }) {
   return fail(405, 'Action impossible.');
 }
 
-async function readPlay(req, previous = {}) {
-  const raw = await readLimited(req, MAX_TEXT);
-  if (!raw) return { error: fail(413, 'Texte trop long.') };
-
-  let body;
-  try {
-    body = decode(raw);
-  } catch {
-    return { error: fail(400, 'Demande illisible.') };
-  }
-
+function validatePlay(body, previous = {}) {
   if (typeof body?.title !== 'string' || !body.title.trim() ||
       typeof body.text !== 'string' || !body.text.trim()) {
     return { error: fail(400, 'Il manque le titre ou le texte.') };
   }
 
-  const options = body.options && typeof body.options === 'object' ? body.options : {};
+  if (body.options !== undefined && !record(body.options)) return { error: fail(400, 'Options invalides.') };
+  const options = { ...previous, ...body.options };
+  const { ignore = [], merge = {}, voices = {}, names: labels = {} } = options;
+  const role = id => typeof id === 'string' && /^[a-z0-9-]+$/.test(id);
+  if (!Array.isArray(ignore) || !ignore.every(role) || !record(labels) ||
+      !record(merge) || !Object.entries(merge).every(([key, target]) => role(key) && role(target)) ||
+      !record(voices) || !Object.entries(voices).every(([key, voice]) =>
+        role(key) && record(voice) &&
+        (voice.v === undefined || (typeof voice.v === 'string' && /^[FM][1-5][bc]?$/.test(voice.v))) &&
+        (voice.g === undefined || ['m', 'f'].includes(voice.g)))) {
+    return { error: fail(400, 'Options de personnages ou de voix invalides.') };
+  }
   const names = Object.fromEntries(
     Object.entries(options.names || {})
       .filter(([id, name]) => /^[a-z0-9-]+$/.test(id) && typeof name === 'string' && name.trim())
@@ -134,9 +224,9 @@ async function readPlay(req, previous = {}) {
 
   // Les anciens clients peuvent omettre la distribution.
   const distribution = validateDistribution(
-    options.actors ?? previous.actors ?? [],
-    options.assignments ?? previous.assignments ?? {},
-    options.alternates === undefined ? previous.alternates ?? {} : options.alternates
+    options.actors === undefined ? [] : options.actors,
+    options.assignments === undefined ? {} : options.assignments,
+    options.alternates === undefined ? {} : options.alternates
   );
   if (distribution.error) return distribution;
 
@@ -145,16 +235,14 @@ async function readPlay(req, previous = {}) {
     text: body.text,
     options: {
       names,
-      ignore: options.ignore || [],
-      merge: options.merge || {},
-      voices: options.voices || {},
+      ignore, merge, voices,
       ...distribution
     }
   };
 }
 
 function validateDistribution(source, roles, extra) {
-  if (!Array.isArray(source) || typeof roles !== 'object' || Array.isArray(roles)) {
+  if (!Array.isArray(source) || !record(roles)) {
     return { error: fail(400, 'Distribution invalide.') };
   }
 
@@ -205,10 +293,4 @@ function validateDistribution(source, roles, extra) {
   }
 
   return { actors, assignments, alternates };
-}
-
-async function save(store, id, body) {
-  await store.set(`pieces/${id}`, encode({ id, ...body }));
-  await store.set(`titres/${id}`, encode({ id, title: body.title }));
-  return { id, ...body };
 }
