@@ -18,7 +18,28 @@ export default async req => {
     const store = blobStore(getStore({ name: 'repliques', consistency: 'strong' }));
     const more = await work({ ...job, store, tts, toMp3, until: start + 13 * 60_000 });
     console.log('fin', JSON.stringify(job), more, Date.now() - start, 'ms');
-    if (more && (job.tour || 0) < 4) await fetch(new URL('/travail/voix', req.url), { method: 'POST', headers: { 'x-troupe': code, 'content-type': 'application/json' }, body: JSON.stringify({ ...job, tour: (job.tour || 0) + 1 }) });
+    iif (more && (job.tour || 0) < 4) {
+  const response = await fetch(
+    new URL('/travail/voix', req.url),
+    {
+      method: 'POST',
+      headers: {
+        'x-troupe': code,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        ...job,
+        tour: (job.tour || 0) + 1
+      })
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `File des voix indisponible (${response.status})`
+    );
+  }
+}
   } catch (e) { console.error('voix', e); }
 };
 export const config = { path: '/travail/voix', background: true };
