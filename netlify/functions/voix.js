@@ -18,7 +18,7 @@ export default async req => {
     const store = blobStore(getStore({ name: 'repliques', consistency: 'strong' }));
     const more = await work({ ...job, store, tts, toMp3, until: start + 13 * 60_000 });
     console.log('fin', JSON.stringify(job), more, Date.now() - start, 'ms');
-    iif (more && (job.tour || 0) < 4) {
+    if (more && (job.tour || 0) < 4) {
   const response = await fetch(
     new URL('/travail/voix', req.url),
     {
