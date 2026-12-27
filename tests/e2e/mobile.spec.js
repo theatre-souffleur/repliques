@@ -10,7 +10,6 @@ test('E2E-06c accès tactile en fin de texte quand les voix manquent', async ({ 
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(target).toBeInViewport();
   await expect(target).toBeEnabled();
-  test.fail(true, 'E2E-06c : le panneau des voix intercepte le toucher en bas du texte');
   await target.tap({ timeout: 2500 });
   await expect(target).toHaveAttribute('aria-current', 'true');
 });

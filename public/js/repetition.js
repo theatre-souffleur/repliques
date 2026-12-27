@@ -654,6 +654,20 @@ function refreshActorBadges(n, roleId, scope) {
   document.addEventListener('keydown', keys);
   document.addEventListener('visibilitychange', hide);
 
+  const commandes = h('div', { class: 'commandes' },
+    h('div', { class: 'jauge' }, bar),
+    entendu, voyant, muet, manque, souffler, main, marche
+  );
+
+  const commandesObserver = new ResizeObserver(() => {
+    texte.style.setProperty(
+      '--commandes-height',
+      `${commandes.getBoundingClientRect().height}px`
+    );
+  });
+
+  commandesObserver.observe(commandes);
+
   const first = engine.index;
   shown = -1;
   const initialFrame = requestAnimationFrame(() => {
@@ -662,12 +676,21 @@ function refreshActorBadges(n, roleId, scope) {
   });
   return {
     close() {
+      commandesObserver.disconnect();
       cancelAnimationFrame(initialFrame);
       closePanel(); engine.stop(); watch.close(); clearInterval(timer); listener.close(); player.close(); lock?.release().catch(() => {});
       document.removeEventListener('keydown', keys); document.removeEventListener('visibilitychange', hide);
     },
-    view: [h('div', { class: 'role' }, back(`#/piece/${id}`, 'Quitter'), h('span', {}, 'Rôle : ', h('strong', {}, roleName)), etat, flou),
-      texte, tout,
-      h('div', { class: 'commandes' }, h('div', { class: 'jauge' }, bar), entendu, voyant, muet, manque, souffler, main, marche)],
+    view: [
+      h('div', { class: 'role' },
+        back(`#/piece/${id}`, 'Quitter'),
+        h('span', {}, 'Rôle : ', h('strong', {}, roleName)),
+        etat,
+        flou
+      ),
+      texte,
+      tout,
+      commandes
+    ],
   };
 }

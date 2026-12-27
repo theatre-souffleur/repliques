@@ -71,7 +71,9 @@ dialog h2 { margin-top: 0; }
 .role strong { color: var(--or); overflow-wrap: anywhere; }
 .role .etat { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: auto; text-align: right; color: var(--doux); font-size: .9rem; }
 .role .etat.ecoute { color: var(--or); }
-.texte { padding: 1rem 0 13rem; }
+.texte {
+  padding: 1rem 0 calc(var(--commandes-height, 13rem) + 1rem);
+}
 .item { display: block; width: 100%; text-align: left; background: none; border: 0; border-left: 4px solid transparent; border-radius: 0; padding: .55rem .5rem .55rem .9rem; min-height: 0; opacity: .75; }
 .item.actuel { opacity: 1; background: var(--plan); border-left-color: var(--doux); border-radius: 0 .7rem .7rem 0; }
 .item.moi.actuel { border-left-color: var(--or); }
