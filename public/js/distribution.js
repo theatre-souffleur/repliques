@@ -180,6 +180,7 @@ export function distributionEditor(
           'select',
 
           {
+            'data-focus-key': 'color:' + actor.id,
             'aria-label': `Couleur de ${name}`,
 
             onchange: event => {
@@ -326,6 +327,7 @@ export function distributionEditor(
    */
 
   function draw() {
+    const focus = document.activeElement?.dataset.focusKey;
     drawActors();
 
     roles.replaceChildren(
@@ -343,6 +345,7 @@ export function distributionEditor(
           const button = h('button', {
             type: 'button',
             class: 'actor-choice' + (active ? ' selected' : ''),
+            'data-focus-key': role.id + ':' + actor.id,
             'aria-pressed': String(active),
             'aria-label': label(actor) + ' pour ' + role.name,
             onclick: () => {
@@ -377,6 +380,7 @@ export function distributionEditor(
         if (selected.length > 1) {
           const primarySelect = h('select', {
             class: 'actor-primary',
+            'data-focus-key': 'primary:' + role.id,
             'aria-label': 'Interprète principal de ' + role.name,
             onchange: e => {
               const primaryId = e.target.value;
@@ -405,6 +409,10 @@ export function distributionEditor(
         );
       })
     );
+    if (focus) {
+      const selector = `[data-focus-key="${CSS.escape(focus)}"]`;
+      (roles.querySelector(selector) || roster.querySelector(selector))?.focus({ preventScroll: true });
+    }
   }
 
   /**

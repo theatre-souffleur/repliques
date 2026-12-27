@@ -35,8 +35,8 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://localhost:${port}`);
     if (url.pathname.startsWith('/api/')) {
-      const chunks = []; for await (const c of req) chunks.push(c);
-      const r = await handle(new Request(url, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), { store, code, enqueue });
+      const stream = ['GET', 'HEAD'].includes(req.method) ? undefined : req;
+      const r = await handle(new Request(url, { method: req.method, headers: req.headers, body: stream, duplex: 'half' }), { store, code, enqueue });
       res.writeHead(r.status, Object.fromEntries(r.headers));
       return res.end(Buffer.from(await r.arrayBuffer()));
     }

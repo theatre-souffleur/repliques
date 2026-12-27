@@ -1,3 +1,4 @@
+import { checkConcurrentWrites } from './concurrency.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -26,5 +27,6 @@ test('cycle complet sur le stockage Netlify émulé', async () => {
     assert.deepEqual([...new Uint8Array(await a.arrayBuffer())], [9, 8, 7]);
     await call('DELETE', `plays/${p.id}`);
     assert.deepEqual(await (await call('GET', 'plays')).json(), []);
+    await checkConcurrentWrites(store);
   } finally { await server.stop(); }
 });
