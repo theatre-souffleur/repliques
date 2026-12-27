@@ -41,15 +41,37 @@ test('E2E-06 refus du micro, navigation et reprise', async ({ page }) => {
 
 test('E2E-06b reprise après démarrage en qualité réduite', async ({ page }) => {
   await button(page, /Le port dort/).click();
-  await button(page, 'Continuer en qualité réduite').click();
-  await expect(page.getByText('À toi', { exact: true })).toBeVisible();
+
+  await button(
+    page,
+    'Continuer en qualité réduite'
+  ).click();
+
+  await expect(
+    page.getByText('À toi', { exact: true })
+  ).toBeVisible();
+
   await button(page, 'Pause').click();
-  await expect(page.getByText('En pause', { exact: true })).toBeVisible();
+
+  await expect(
+    page.getByText('En pause', { exact: true })
+  ).toBeVisible();
+
   const resume = button(page, 'Reprendre');
+
   await expect(resume).toBeVisible();
-  // Seule cette dernière assertion est en échec connu. Une correction fera échouer la CI.
-  test.fail(true, 'E2E-06b : le bouton garde disabled après le passage en qualité réduite');
-  await expect(resume).toBeEnabled({ timeout: 1500 });
+  await expect(resume).toBeEnabled();
+
+  // Vérifier la reprise effective
+  await resume.click();
+
+  await expect(
+    page.getByText('À toi', { exact: true })
+  ).toBeVisible();
+
+  await expect(
+    button(page, 'Pause')
+  ).toBeVisible();
 });
 
 async function change(page, words, scope, name) {

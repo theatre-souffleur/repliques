@@ -541,7 +541,19 @@ function refreshActorBadges(n, roleId, scope) {
   const manque = h('div', { class: 'manque', hidden: true, role: 'alert' }, titre, raison,
     h('div', { class: 'rangee' },
       reessayer = h('button', { class: 'principal', onclick: async () => { player.setAudio(await api.audioList(id).catch(() => [...player.audio].map(([key, v]) => ({ key, v })))); if (begun) engine.resume(); else prepare(); } }, 'Réessayer'),
-      h('button', { onclick: () => { player.reduced = true; manque.hidden = true; if (begun) engine.resume(); else begin(); } }, 'Continuer en qualité réduite')));
+      h('button', {
+  onclick: () => {
+    player.reduced = true;
+    manque.hidden = true;
+    main.disabled = false;
+
+    if (begun) {
+      engine.resume();
+    } else {
+      begin();
+    }
+  }
+}, 'Continuer en qualité réduite')));
 
   const engine = new Rehearsal({ items, roleId: role, player, listener, onState: s => {
     if (s.index !== shown) { select(s.index); if (items[shown]) localStorage.setItem('position:' + id, shown); else localStorage.removeItem('position:' + id); }
@@ -606,7 +618,7 @@ function refreshActorBadges(n, roleId, scope) {
   function prepare() {
     if (begun) return;
     const need = upcoming(), ready = need.filter(i => player.source(i)).length, ok = ready === need.length;
-    main.disabled = !ok;
+    main.disabled = !ok && !player.reduced;
     main.textContent = ok ? 'Commencer' : `Préparation des premières voix : ${ready} sur ${need.length}`;
     if (ok) { player.preload(need); manque.hidden = true; return; }
     manque.hidden = false;
