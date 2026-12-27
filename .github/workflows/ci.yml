@@ -48,6 +48,10 @@ jobs:
     name: E2E (${{ matrix.project }})
     needs: validate
     runs-on: ubuntu-latest
+    # Garder la version de l’image alignée sur @playwright/test dans package-lock.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.59.1-noble
+      options: --shm-size=1g
     timeout-minutes: 15
 
     strategy:
@@ -72,9 +76,6 @@ jobs:
 
       - name: Prepare application
         run: npm run build
-
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
 
       - name: Run E2E tests
         run: npx playwright test --project=${{ matrix.project }}

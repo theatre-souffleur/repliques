@@ -108,7 +108,7 @@ Le workflow prévoit une exécution à chaque push, sur les demandes de fusion v
 | Chromium bureau | `npx playwright test --project=chromium` | 11 | `playwright-chromium` |
 | Chromium mobile émulé | `npx playwright test --project=mobile` | 12 | `playwright-mobile` |
 
-Chaque variante utilise Node 20 et exécute `npm ci`, `npm run build` puis `npx playwright install --with-deps chromium`. Les deux projets partagent le même moteur. Chaque runner peut utiliser deux workers Playwright. Firefox et WebKit sont disponibles localement et restent hors de la matrice CI.
+Chaque variante utilise Node 20 dans l’image `mcr.microsoft.com/playwright:v1.59.1-noble`, qui contient déjà Chromium et ses dépendances Linux. Le job exécute `npm ci`, puis `npm run build` avant les tests. Lors d’une mise à jour de `@playwright/test`, aligner la version de l’image sur celle du fichier de verrouillage. Chaque runner peut utiliser deux workers Playwright. Firefox et WebKit restent hors de la matrice CI.
 
 La limite est de 15 minutes par job avec la permission `contents: read`. L’étape de publication utilise `if: always()` pour conserver sept jours les fichiers disponibles dans `playwright-report/` et `test-results/`, y compris en cas d’échec. Après téléchargement et décompression de l’artefact concerné, ouvrir le rapport avec `npx playwright show-report chemin/vers/playwright-report`.
 
