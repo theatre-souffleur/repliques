@@ -102,6 +102,7 @@ export async function rehearsalView({
         type: 'button',
         class: 'actor-switchable',
         'data-role': roleId,
+        'data-actor-id': actorId,
         title: 'Changer de comédien',
         'aria-label': 'Changer l’interprète de ' + roleLabel,
 
@@ -190,7 +191,7 @@ export async function rehearsalView({
       );
 
       dialog.close();
-      refreshActorBadges(item.n, roleId);
+      refreshActorBadges(item.n, roleId, scopeSelect.value);
 
       notice('Remplacement temporaire appliqué.');
     }
@@ -205,7 +206,7 @@ export async function rehearsalView({
       );
 
       dialog.close();
-      refreshActorBadges(item.n, roleId);
+      refreshActorBadges(item.n, roleId, scopeSelect.value);
 
       notice('Remplacement annulé pour ce périmètre.');
     }
@@ -276,24 +277,89 @@ export async function rehearsalView({
     dialog.showModal();
   }
 
-  function refreshActorBadges(n, roleId) {
-    for (const item of items) {
+function refreshActorBadges(n, roleId, scope) {
 
-      if (item.type !== 'replique') continue;
+  // Rafraîchissement d'une ligne uniquement si nécessaire.
+  function refreshLine(item) {
+    if (!item || item.type !== 'replique') return;
 
-      const container = lignes[item.n]?.querySelector(
-        '.actor-badges'
+    if (!item.speakers.includes(roleId)) return;
+
+    const container = lignes[item.n]?.querySelector(
+      '.actor-badges'
+    );
+
+    if (!container) return;
+
+    const button = [...container.children].find(
+      el => el.dataset.role === roleId
+    );
+
+    const actorId = rehearsalCast.resolve(
+      roleId,
+      item.n
+    );
+
+    // Éviter une reconstruction inutile du DOM.
+    if (button?.dataset.actorId !== actorId) {
+      container.replaceChildren(
+        ...badgesForItem(item)
+      );
+    }
+
+    // Conserver le focus après modification.
+    if (item.n === n) {
+      const currentButton = [...container.children].find(
+        el => el.dataset.role === roleId
       );
 
-      if (!container) continue;
-
-      container.replaceChildren(...badgesForItem(item));
-      if (item.n === n) {
-        const button = [...container.children].find(el => el.dataset.role === roleId);
-        button?.focus({ preventScroll: true });
-      }
+      currentButton?.focus({
+        preventScroll: true
+      });
     }
   }
+
+  // Remplacement individuel : accès direct.
+  if (scope === 'line') {
+    refreshLine(items[n]);
+    return;
+  }
+
+  // Remplacement sur une scène.
+  if (scope === 'scene') {
+    let first = n;
+    let last = n;
+
+    while (
+      first > 0 &&
+      items[first - 1].type !== 'scene' &&
+      items[first - 1].type !== 'acte'
+    ) {
+      first--;
+    }
+
+    while (
+      last < items.length - 1 &&
+      items[last + 1].type !== 'scene' &&
+      items[last + 1].type !== 'acte'
+    ) {
+      last++;
+    }
+
+    for (let i = first; i <= last; i++) {
+      refreshLine(items[i]);
+    }
+
+    return;
+  }
+
+  // Remplacement sur toute la répétition.
+  if (scope === 'play') {
+    for (const item of items) {
+      refreshLine(item);
+    }
+  }
+}
 
   const items = parsed.items, blankMs = +pref('blanc', '3') * 1000;
   const audio = await api.audioList(id);
